@@ -15,6 +15,7 @@ import {
   testModel as testModelOperation,
   testProvider as testProviderOperation,
 } from './service-connection-operations.js';
+import { refreshLocalCustomProviderModels } from './refresh-local-providers.js';
 import { ModelProviderServiceContext } from './service-context.js';
 import {
   testUserModelApiKey as testUserModelApiKeyOperation,
@@ -80,6 +81,11 @@ export class LocalModelProviderService {
 
   loadCacheData(): ModelCacheData {
     return this.context.deps.cache.load();
+  }
+
+  /** minimax-local: heal local custom providers' stored model lists. */
+  async refreshLocalCustomProviders(): Promise<void> {
+    await refreshLocalCustomProviderModels(this.context);
   }
 
   listEffectiveProviders(): ModelProviderView[] {

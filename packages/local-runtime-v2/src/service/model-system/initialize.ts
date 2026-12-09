@@ -103,6 +103,11 @@ export function initializeModelSystem(options: InitializeModelSystemOptions): Mo
     selectModel: (modelKey) => options.config.setDefaultModel(modelKey),
     ...(options.implicitCustomProviderThinking ? { implicitCustomProviderThinking: true } : {}),
   });
+  // minimax-local (offline-first fork): refresh local custom providers'
+  // model lists from their endpoints, grok-local style. Fire-and-forget
+  // and fail-open; the resolver reads config live, so a healed list
+  // flows into the next listing without a restart.
+  void providers.refreshLocalCustomProviders().catch(() => {});
   return {
     resolver,
     providers,
