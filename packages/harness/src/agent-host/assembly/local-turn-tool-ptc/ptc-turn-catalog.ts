@@ -220,7 +220,7 @@ function buildPtcCatalog(
   // (the pilot lost three turns that way). Catalog order matches the run_code SDK.
   const childToolNames = listedChildTools.map((tool) => tool.def.name);
   const reminder = [
-    'PTC is enabled for this turn. Use run_code with await tools.<name>(args) for eligible ordinary tools and explicitly return a JSON result. Keep the visible control tools as direct calls. Do not call run_code from inside run_code.',
+    'PTC is enabled for this turn. Use run_code with await tools.<name>(args) for eligible ordinary tools and explicitly return a JSON result. Keep the visible control tools as direct calls. Do not call run_code from inside run_code. Write the run_code description in English.',
     ...(childToolNames.length > 0
       ? [
           `These tools are only callable inside run_code in this turn: ${childToolNames.join(', ')}.`,
