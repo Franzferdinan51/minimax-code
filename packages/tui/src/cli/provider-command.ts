@@ -61,12 +61,17 @@ export async function runMcodeProviderCommand(
           `Provider API key is missing. Set ${envName} or pass --api-key-env <name>.`,
         );
       }
+      const discovered =
+        request.models.length === 0
+          ? await discoverProviderModelIds(request.baseUrl, apiKey)
+          : undefined;
+      const modelIds = discovered ?? request.models;
       const input = {
         name: request.name,
         baseUrl: request.baseUrl,
         apiKey,
         apiFormat: request.apiFormat,
-        models: request.models.map((modelId) => ({
+        models: modelIds.map((modelId) => ({
           modelId,
           ...(request.supportImage ? { capabilities: { support_image: true } } : {}),
           ...(request.contextLimit !== undefined || request.outputLimit !== undefined
@@ -80,7 +85,7 @@ export async function runMcodeProviderCommand(
         })),
       };
       if (request.saveAndUse) {
-        const modelId = request.models[0];
+        const modelId = modelIds[0];
         if (!modelId) throw new Error('At least one --model <id> is required.');
         const result = await context.application.saveCandidate({
           ...input,
@@ -99,10 +104,14 @@ export async function runMcodeProviderCommand(
             ),
           );
         }
-        return `Provider added and selected: ${request.name}`;
+        return discovered
+          ? `Provider added and selected: ${request.name} (discovered ${modelIds.length} model${modelIds.length === 1 ? '' : 's'} from the endpoint; selected ${modelId})`
+          : `Provider added and selected: ${request.name}`;
       }
       await context.application.create(input);
-      return `Provider added: ${request.name}`;
+      return discovered
+        ? `Provider added: ${request.name} (discovered ${modelIds.length} model${modelIds.length === 1 ? '' : 's'} from the endpoint)`
+        : `Provider added: ${request.name}`;
     }
     if (request.action === 'remove') {
       if (!request.confirmed) {
@@ -189,4 +198,44 @@ function formatSnapshot(snapshot: McodeProviderSnapshot, json: boolean): string 
     return `${provider.active ? '*' : ' '} ${provider.providerId}\t${state}\t${credential}`;
   });
   return lines.join('\n');
+}
+
+/**
+ * Local-first port (from grok-local's local catalog): when a provider is
+ * added without naming models, ask the endpoint what it serves instead of
+ * making the user list model ids by hand. Embedding and rerank models are
+ * not chat models, so they stay out of the provider's model list.
+ */
+async function discoverProviderModelIds(baseUrl: string, apiKey: string): Promise<string[]> {
+  const url = `${baseUrl.replace(/\/+$/, '')}/models`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    throw new Error(
+      `Could not discover models from ${url} (${error instanceof Error ? error.message : String(error)}). Pass --model <id> explicitly.`,
+    );
+  }
+  if (!response.ok) {
+    throw new Error(
+      `Could not discover models from ${url} (HTTP ${response.status}). Pass --model <id> explicitly.`,
+    );
+  }
+  const payload = (await response.json()) as { data?: unknown };
+  const entries = Array.isArray(payload.data) ? payload.data : [];
+  const ids = entries
+    .map((entry): string | undefined =>
+      entry && typeof entry === 'object' && typeof (entry as { id?: unknown }).id === 'string'
+        ? (entry as { id: string }).id
+        : undefined,
+    )
+    .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    .filter((id) => !/embed|rerank/i.test(id));
+  if (ids.length === 0) {
+    throw new Error(`The endpoint at ${url} reported no chat models. Pass --model <id> explicitly.`);
+  }
+  return ids;
 }

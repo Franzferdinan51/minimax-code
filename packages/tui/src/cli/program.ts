@@ -266,7 +266,7 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
       parseApiFormat,
       'anthropic-messages',
     )
-    .option('--model <id>', 'model ID (repeatable)', collectOptionValue, [])
+    .option('--model <id>', 'model ID (repeatable; omit to discover from the endpoint)', collectOptionValue, [])
     .option('--api-key-env <name>', 'environment variable containing the API key')
     .option('--context-limit <tokens>', 'context limit for every listed model', parsePositiveSafeInteger)
     .option('--output-limit <tokens>', 'output limit for every listed model', parsePositiveSafeInteger)
@@ -284,9 +284,6 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
         apiKeyEnv?: string;
         use?: boolean;
       }) => {
-        if (commandOptions.model.length === 0) {
-          throw new Error('At least one --model <id> is required.');
-        }
         return runProvider({
           action: 'add',
           name: commandOptions.name,
