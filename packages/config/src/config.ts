@@ -1935,24 +1935,19 @@ function ensureConfigFile(): ConfigFileWrite {
 
 let cachedDefaultConfigDocuments: Record<string, unknown>[] | undefined;
 function defaultConfigDocuments(): Record<string, unknown>[] {
-  cachedDefaultConfigDocuments ??= (Object.keys(DEFAULT_MODEL_PRESETS) as PresetKey[]).flatMap(
-    (key) =>
-      [true, false].map((withProvider) =>
-        parseConfigText(yaml.dump(defaultConfigDocument(key, withProvider))),
-      ),
-  );
+  cachedDefaultConfigDocuments ??= [
+    parseConfigText(yaml.dump(defaultConfigDocument())),
+  ];
   return cachedDefaultConfigDocuments;
 }
 
-function defaultConfigDocument(
-  presetKey = getRuntimePresetKey(),
-  withProvider = managedPresetBaseUrlSyncEnabled,
-): Record<string, unknown> {
-  const preset = DEFAULT_MODEL_PRESETS[presetKey];
+function defaultConfigDocument(): Record<string, unknown> {
+  // Local fork (offline-first): a first-run config must not seed the managed
+  // MiniMax provider or a MiniMax default model. The user's first model is a
+  // local/custom provider they add themselves (provider add discovers the
+  // endpoint's models and selects one); until then no default is claimed.
   return {
     logLevel: DEFAULTS.logLevel,
-    provider: withProvider ? preset.provider : undefined,
-    defaultModel: preset.defaultModel,
     skipWindowsHardSafetyChecks: DEFAULTS.skipWindowsHardSafetyChecks,
     skipParentDeathGuard: DEFAULTS.skipParentDeathGuard,
   };
