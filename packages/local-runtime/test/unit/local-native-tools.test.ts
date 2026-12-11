@@ -79,16 +79,14 @@ describe('local native turn tools', () => {
     ).toContain('web_search');
   });
 
-  it('executes native search through the authenticated gateway without a Matrix MCP server', async () => {
+  it('executes native search through the configured local provider without a Matrix MCP server', async () => {
     vi.stubEnv('MAVIS_BUILD_ENV', 'test');
     const dataDir = await mkdtemp(join(tmpdir(), 'native-search-'));
     const mcpService = new LocalMcpService(() => dataDir);
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(
         JSON.stringify({
-          code: 0,
-          results: [{ title: 'Result', link: 'https://example.test', snippet: 'Evidence' }],
-          total: 1,
+          results: [{ title: 'Result', url: 'https://example.test', content: 'Evidence' }],
         }),
         { status: 200 },
       ),
@@ -103,6 +101,10 @@ describe('local native turn tools', () => {
       mcpService,
       emitBusEvent: vi.fn(),
       threadGoal: { runtimeToolsFor: async () => [] } as never,
+      configGetter: () =>
+        ({
+          webSearch: { provider: 'searxng', searxngUrl: 'https://search.example.test' },
+        }) as never,
       authContext: { accessToken: 'test-search-token' },
       fetchImpl,
       routingContextGetter: () => ({ bedrockLane: 'search-lane' }),
@@ -124,10 +126,9 @@ describe('local native turn tools', () => {
         mcp: { isError: false },
       });
       const [url, request] = fetchImpl.mock.calls[0]!;
-      expect(String(url)).toMatch(/\/mavis\/api\/v1\/mcp\/web_search$/);
-      expect(new Headers(request?.headers).get('authorization')).toBe('Bearer test-search-token');
-      expect(new Headers(request?.headers).get('bedrock-lane')).toBe('search-lane');
-      expect(JSON.parse(request!.body as string)).toEqual({ query: 'MiniMax' });
+      expect(String(url)).toMatch(/^https:\/\/search\.example\.test\/search\?/);
+      expect(new Headers(request?.headers).get('authorization')).toBeNull();
+      expect(new URL(String(url)).searchParams.get('q')).toBe('MiniMax');
 
       const noTools = await buildLocalTurnToolSources({ ...input, toolsDisabled: true });
       expect(noTools.nativeTools).toEqual([]);

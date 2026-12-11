@@ -1013,6 +1013,20 @@ export interface TelemetryConfig {
   diagnostics?: boolean;
 }
 
+/**
+ * Local web search (offline-first fork). Upstream search delegates to the
+ * managed MiniMax service; the fork only talks to a provider the user
+ * configures here — their own SearXNG instance, or Tavily/Brave with their
+ * own key. Absent config means web_search reports itself unconfigured.
+ */
+export interface WebSearchConfig {
+  provider?: "searxng" | "tavily" | "brave";
+  /** Base URL of the user's own SearXNG instance (provider: searxng). */
+  searxngUrl?: string;
+  tavilyApiKey?: string;
+  braveApiKey?: string;
+}
+
 export interface Config extends WorktreeConfig, PtcConfigFields, AdvisorConfigFields {
   logLevel: string;
   devPort: number;
@@ -1097,6 +1111,8 @@ export interface Config extends WorktreeConfig, PtcConfigFields, AdvisorConfigFi
   tui: TuiConfig;
   /** Anonymous TUI business telemetry. */
   telemetry: TelemetryConfig;
+  /** Local web search provider options; see `WebSearchConfig`. */
+  webSearch: WebSearchConfig;
   /** Legacy OpenCode framework adapter tunables. */
   opencode: OpenCodeAdapterConfig;
   /** Per-model context management overrides (e.g. disable SR for low-context models). */
@@ -1858,6 +1874,7 @@ const DEFAULTS: Omit<
   // when `tui.statusLine` is absent.
   tui: {},
   telemetry: { enabled: false, metrics: false, diagnostics: false },
+  webSearch: {},
   opencode: {
     xdg: {
       dataIsolation: false,
@@ -2234,6 +2251,7 @@ export function resolveConfigFromRaw(
     browser: section("browser", (source) => parseBrowserConfig(source.browser)),
     tui: section("tui", (source) => parseTuiConfig(source)),
     telemetry: section("telemetry", (source) => parseTelemetryConfig(source.telemetry)),
+    webSearch: section("webSearch", (source) => parseWebSearchConfig(source.webSearch)),
     opencode: section("opencode", (source) =>
       parseOpenCodeAdapterConfig(source, DEFAULTS.opencode),
     ),
@@ -2286,6 +2304,25 @@ function parseTelemetryConfig(raw: unknown): TelemetryConfig {
     enabled: typeof enabled === "boolean" ? enabled : DEFAULTS.telemetry.enabled,
     metrics: Reflect.get(raw, "metrics") === true,
     diagnostics: Reflect.get(raw, "diagnostics") === true,
+  };
+}
+
+function parseWebSearchConfig(raw: unknown): WebSearchConfig {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ...DEFAULTS.webSearch };
+  }
+  const provider = Reflect.get(raw, "provider");
+  const str = (key: string): string | undefined => {
+    const value = Reflect.get(raw, key);
+    return typeof value === "string" && value.trim() !== "" ? value : undefined;
+  };
+  return {
+    ...(provider === "searxng" || provider === "tavily" || provider === "brave"
+      ? { provider }
+      : {}),
+    ...(str("searxngUrl") ? { searxngUrl: str("searxngUrl") } : {}),
+    ...(str("tavilyApiKey") ? { tavilyApiKey: str("tavilyApiKey") } : {}),
+    ...(str("braveApiKey") ? { braveApiKey: str("braveApiKey") } : {}),
   };
 }
 

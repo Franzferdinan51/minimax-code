@@ -42,7 +42,7 @@ import { resolveAgentBashEnvPolicy } from "../infra/ensure-rm-shim.js";
 import { getSkillService } from "../skills/skill-service.js";
 import { emitLocalTodoUpdatedEvent } from "../turns/todo-event.js";
 import { LocalWebFetchClient } from "../web-fetch/index.js";
-import { createManagedLocalWebSearchClient } from "../web-search/index.js";
+import { createLocalWebSearchClient } from "../web-search/index.js";
 import { LocalWebsiteDeployClient } from "../website-deploy/index.js";
 import { buildLocalAskUserAdapter } from "./local-ask-user-adapter.js";
 import { mergeDesktopTurnTools } from "./local-desktop-tool-modes.js";
@@ -128,7 +128,11 @@ export function buildLocalNativeRuntimeTools(input: {
     new LocalWebFetchClient({ fetchImpl: input.fetchImpl });
   const webSearchAdapter =
     input.webSearchEnabled === true
-      ? (input.webSearchAdapter ?? createManagedLocalWebSearchClient(input))
+      ? (input.webSearchAdapter ??
+        createLocalWebSearchClient({
+          config: (input.configGetter ?? getConfig)().webSearch,
+          ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
+        }))
       : undefined;
   const builtinSkillNames = resolveFeatureAwareBuiltinSkillNames(capabilities, {
     cuModeActive: input.cuModeActive === true,

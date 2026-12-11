@@ -323,6 +323,7 @@ export type {
   ConfigIssueKind,
   PluginsConfig,
   TelemetryConfig,
+  WebSearchConfig,
   EffortLevel,
   ThinkingConfig,
   ModelThinkingConfig,
