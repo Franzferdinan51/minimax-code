@@ -42,7 +42,10 @@ import { resolveAgentBashEnvPolicy } from "../infra/ensure-rm-shim.js";
 import { getSkillService } from "../skills/skill-service.js";
 import { emitLocalTodoUpdatedEvent } from "../turns/todo-event.js";
 import { LocalWebFetchClient } from "../web-fetch/index.js";
-import { createLocalWebSearchClient } from "../web-search/index.js";
+import {
+  createLocalWebSearchClient,
+  createManagedLocalWebSearchClient,
+} from "../web-search/index.js";
 import { LocalWebsiteDeployClient } from "../website-deploy/index.js";
 import { buildLocalAskUserAdapter } from "./local-ask-user-adapter.js";
 import { mergeDesktopTurnTools } from "./local-desktop-tool-modes.js";
@@ -129,10 +132,17 @@ export function buildLocalNativeRuntimeTools(input: {
   const webSearchAdapter =
     input.webSearchEnabled === true
       ? (input.webSearchAdapter ??
-        createLocalWebSearchClient({
-          config: (input.configGetter ?? getConfig)().webSearch,
-          ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
-        }))
+        (() => {
+          const webSearchConfig = (input.configGetter ?? getConfig)().webSearch;
+          return webSearchConfig.provider === "minimax"
+            ? // Explicit opt-in only: MiniMax's managed search on the user's
+              // own MiniMax account. Never a default and never a fallback.
+              createManagedLocalWebSearchClient(input)
+            : createLocalWebSearchClient({
+                config: webSearchConfig,
+                ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
+              });
+        })())
       : undefined;
   const builtinSkillNames = resolveFeatureAwareBuiltinSkillNames(capabilities, {
     cuModeActive: input.cuModeActive === true,

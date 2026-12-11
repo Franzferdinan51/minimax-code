@@ -1020,7 +1020,12 @@ export interface TelemetryConfig {
  * own key. Absent config means web_search reports itself unconfigured.
  */
 export interface WebSearchConfig {
-  provider?: "searxng" | "tavily" | "brave";
+  /**
+   * Search backend for web_search. "minimax" is MiniMax's managed search and
+   * needs a signed-in MiniMax account; it is an explicit opt-in only, never
+   * the default and never a fallback for the local providers.
+   */
+  provider?: "searxng" | "tavily" | "brave" | "minimax";
   /** Base URL of the user's own SearXNG instance (provider: searxng). */
   searxngUrl?: string;
   tavilyApiKey?: string;
@@ -2317,7 +2322,7 @@ function parseWebSearchConfig(raw: unknown): WebSearchConfig {
     return typeof value === "string" && value.trim() !== "" ? value : undefined;
   };
   return {
-    ...(provider === "searxng" || provider === "tavily" || provider === "brave"
+    ...(provider === "searxng" || provider === "tavily" || provider === "brave" || provider === "minimax"
       ? { provider }
       : {}),
     ...(str("searxngUrl") ? { searxngUrl: str("searxngUrl") } : {}),

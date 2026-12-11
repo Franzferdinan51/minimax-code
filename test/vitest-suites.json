@@ -298,6 +298,7 @@
       "packages/config/test/plugins-config.test.ts",
       "packages/config/test/ptc-default-config.test.ts",
       "packages/config/test/storage-retention-config.test.ts",
+      "packages/config/test/web-search-config.test.ts",
       "packages/mcode-tools-host/test/unit/launcher-isolation.test.ts",
       "packages/oauth-core/test/unit/auth-entry-permission.test.ts",
       "packages/shared/test/unit/base64.test.ts",

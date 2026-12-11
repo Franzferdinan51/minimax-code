@@ -139,6 +139,67 @@ describe('local native turn tools', () => {
     }
   });
 
+  it('routes web_search to MiniMax managed search when provider minimax is selected', async () => {
+    vi.stubEnv('MAVIS_BUILD_ENV', 'test');
+    const dataDir = await mkdtemp(join(tmpdir(), 'local-native-minimax-search-'));
+    const mcpService = new LocalMcpService(() => dataDir);
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          base_resp: { status_code: 0 },
+          organic_results: [
+            { title: 'Result', link: 'https://example.test', snippet: 'Evidence' },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    const input = {
+      dataDir,
+      workspaceRoot: dataDir,
+      agentName: 'mavis',
+      sessionId: 'search-session',
+      toolsDisabled: false,
+      nativeWebSearchEnabled: true,
+      mcpService,
+      emitBusEvent: vi.fn(),
+      threadGoal: { runtimeToolsFor: async () => [] } as never,
+      configGetter: () =>
+        ({
+          webSearch: { provider: 'minimax' },
+        }) as never,
+      authContext: { accessToken: 'test-search-token' },
+      fetchImpl,
+      routingContextGetter: () => ({ bedrockLane: 'search-lane' }),
+    };
+    try {
+      const sources = await buildLocalTurnToolSources(input);
+      const searches = sources.nativeTools.filter((tool) => tool.def.name === 'web_search');
+      expect(searches).toHaveLength(1);
+      const result = await searches[0]!.impl.execute(
+        { sessionId: 'search-session', turnId: 'search-turn' },
+        { query: 'MiniMax' },
+      );
+      expect(result.details).toMatchObject({
+        server: 'matrix',
+        tool: 'web_search',
+        mcp: { isError: false },
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      const [url, request] = fetchImpl.mock.calls[0]!;
+      // The managed endpoint for the stubbed test build env — not a local provider.
+      expect(String(url)).toContain('.example.invalid');
+      expect(String(url)).not.toContain('search.example.test');
+      expect(new Headers(request?.headers).get('authorization')).toContain(
+        'test-search-token',
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      await mcpService.close();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it('omits Memory from Custom and factless tool catalogs while retaining full Mavis Memory', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'local-native-memory-scope-'));
     try {

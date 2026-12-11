@@ -10,14 +10,17 @@ import type { WebSearchConfig } from '@mavis/config';
  * talks only to search providers the user configures themselves:
  *
  *   webSearch:
- *     provider: searxng        # searxng | tavily | brave
+ *     provider: searxng        # searxng | tavily | brave | minimax
  *     searxngUrl: http://localhost:8888   # the user's own SearXNG instance
  *     tavilyApiKey: ...        # only for provider: tavily
  *     braveApiKey: ...         # only for provider: brave
  *
  * SearXNG (the grok-local default shape) needs no key and can be fully
- * self-hosted. Tavily/Brave are optional key-based providers. When nothing
- * is configured, search fails with a plain explanation instead of falling
+ * self-hosted. Tavily/Brave are optional key-based providers. MiniMax's
+ * managed search stays available as an explicit opt-in (provider: minimax,
+ * wired to the managed client in local-native-tools) for users with a
+ * MiniMax account — never a default, never a fallback. When nothing is
+ * configured, search fails with a plain explanation instead of falling
  * back to any managed service.
  */
 
@@ -93,8 +96,9 @@ export class LocalSearchClient implements LocalWebSearchAdapter {
     }
     return failureResult(
       'web_search is not configured in this local fork. Set webSearch.provider ' +
-        'in config.yaml (searxng with your own searxngUrl, or tavily / brave with an API key). ' +
-        'The upstream managed search service is removed, so there is no fallback.',
+        'in config.yaml (searxng with your own searxngUrl, tavily / brave with an API key, ' +
+        'or minimax for MiniMax\'s managed search with a MiniMax account). ' +
+        'Nothing is used until you select one — there is no silent fallback.',
     );
   }
 
