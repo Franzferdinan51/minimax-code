@@ -116,6 +116,7 @@
       "packages/agent-core/test/unit/pi-turn-runner/llm-retry.test.ts",
       "packages/agent-core/test/unit/pi-turn-runner/llm-stream-timeout.test.ts",
       "packages/agent-core/test/unit/pi-turn-runner/request-image-limit.test.ts",
+      "packages/agent-core/test/unit/pi-turn-runner/text-tool-call-recovery.test.ts",
       "packages/tui/test/unit/runtime-error-presentation-rejection.test.ts",
       "packages/harness/src/agent-host/assembly/payload/local-turn-payload-transform.test.ts",
       "packages/harness/src/agent-host/execution/executor.test.ts",

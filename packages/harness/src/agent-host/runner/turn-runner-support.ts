@@ -49,9 +49,17 @@ interface TurnEventIdentity {
 export function missingTurnToolMessage(
   toolName: string,
   childTools: readonly RuntimeTool[] | undefined,
+  catalog?: readonly RuntimeTool[],
 ): string | undefined {
   if (!childTools && toolName === 'run_code')
     return 'run_code is disabled for this turn. Use the current native tool catalog.';
+  if (catalog && catalog.length > 0) {
+    const names = catalog.map((tool) => tool.def.name);
+    const childNames = (childTools ?? []).map((tool) => tool.def.name);
+    if (!names.includes(toolName) && !childNames.includes(toolName)) {
+      return `Tool "${toolName}" does not exist in this session. Available tools: ${[...names, ...childNames].join(', ')}. Call one of the available tools instead.`;
+    }
+  }
   return undefined;
 }
 

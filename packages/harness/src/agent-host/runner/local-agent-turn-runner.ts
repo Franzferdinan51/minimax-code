@@ -534,7 +534,8 @@ export class LocalAgentTurnRunner implements LocalRuntimeTurnRunnerPort {
         ...direct.toolConfig,
         ...deferred,
         resolveMissingTool,
-        missingToolMessage: (toolName) => missingTurnToolMessage(toolName, ptcTools),
+        missingToolMessage: (toolName) =>
+          missingTurnToolMessage(toolName, ptcTools, input.tools ?? []),
         disableBuiltinToolFallback: input.disableBuiltinToolFallback ?? true,
         context: toolContext,
       },

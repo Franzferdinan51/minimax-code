@@ -166,7 +166,8 @@ export class GatewayTurnRunner {
           ...direct.toolConfig,
           ...deferred,
           resolveMissingTool,
-          missingToolMessage: (toolName) => missingTurnToolMessage(toolName, ptcTools),
+          missingToolMessage: (toolName) =>
+            missingTurnToolMessage(toolName, ptcTools, input.tools ?? []),
           disableBuiltinToolFallback: input.disableBuiltinToolFallback ?? true,
           context: toolContext,
         },

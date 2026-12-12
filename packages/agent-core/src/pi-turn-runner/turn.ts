@@ -33,6 +33,7 @@ import { withLLMRetry, type LLMCallScope, type LLMCallSettledEvent } from './llm
 import { LLM_RESUME_STALL_MS } from './llm-stream-timeout.js';
 import type { TurnMetricsRecorder } from './metrics.js';
 import { withRejectedMediaRetry } from './rejected-media-retry.js';
+import { withTextToolCallRecovery } from './text-tool-call-recovery.js';
 import { withTurnRequestPhase, type TurnRequestPhase } from './turn-timing.js';
 import { newTools } from './tools.js';
 import type {
@@ -357,25 +358,38 @@ export function newTurn<TCtx extends ToolExecutionContext>(
     hooks,
     tools,
     streamFn: withSyntheticResponse(
-      // 请求改写在 llm-retry 外层：同一次调用的物理重试复用同一份改写。
-      withLlmCallPreparedObservers(
-        withContentReviewRequests(
-          withTurnRequestPhase(
-            withLogicalCallHeaders(preemptibleStreamFn, resolved.requestHeaders),
-            mainPhase,
-            resolved.turnPhaseHeader,
+      withTextToolCallRecovery(
+        // 请求改写在 llm-retry 外层：同一次调用的物理重试复用同一份改写。
+        withLlmCallPreparedObservers(
+          withContentReviewRequests(
+            withTurnRequestPhase(
+              withLogicalCallHeaders(preemptibleStreamFn, resolved.requestHeaders),
+              mainPhase,
+              resolved.turnPhaseHeader,
+            ),
+            contentReview,
           ),
-          contentReview,
+          {
+            input,
+            llm: resolved,
+            tools,
+            thinkingLevel: resolved.thinkingLevel ?? 'off',
+            hooks: hooks.onLLMPrepared,
+            logger: deps.logger,
+            recovery,
+          },
         ),
-        {
-          input,
-          llm: resolved,
-          tools,
-          thinkingLevel: resolved.thinkingLevel ?? 'off',
-          hooks: hooks.onLLMPrepared,
-          logger: deps.logger,
-          recovery,
-        },
+        (toolNames) =>
+          deps.logger.info(
+            {
+              event: 'text_tool_calls_recovered',
+              session_id: input.sessionId,
+              turn_id: input.turnId,
+              provider: resolved.model.provider,
+              tool_names: toolNames,
+            },
+            '[pi-turn-runner] recovered tool calls the model emitted as JSON text',
+          ),
       ),
       syntheticResponse,
       deps.nowMs,
