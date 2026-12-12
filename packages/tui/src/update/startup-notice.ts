@@ -1,4 +1,3 @@
-import { isBackgroundNetworkDisabled } from '@mavis/config';
 import type { McodeUpdatePlan } from './application.js';
 
 export interface McodeStartupUpdateNotice {
@@ -8,7 +7,11 @@ export interface McodeStartupUpdateNotice {
 export function shouldCheckMcodeUpdateOnStartup(
   environment: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  return !isBackgroundNetworkDisabled(environment);
+  // Local fork (offline-first): automatic startup update checks are hard-off.
+  // The fork never phones a package registry in the background; updating is
+  // a manual, user-initiated action only (`mcode update` / /update).
+  void environment;
+  return false;
 }
 
 export function resolveMcodeStartupUpdateNotice(

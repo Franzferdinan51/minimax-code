@@ -180,7 +180,9 @@ describe('McodeUpdateApplication', () => {
     ['MCODE_DISABLE_TELEMETRY', 'true'],
     ['MCODE_OFFLINE', 'yes'],
   ] as const)('skips automatic startup update checks when %s=%s', (key, value) => {
-    expect(shouldCheckMcodeUpdateOnStartup({})).toBe(true);
+    // Local fork (offline-first): startup update checks are hard-off,
+    // with or without any opt-out env flag set.
+    expect(shouldCheckMcodeUpdateOnStartup({})).toBe(false);
     expect(shouldCheckMcodeUpdateOnStartup({ [key]: value })).toBe(false);
     expect(
       resolveMcodeStartupUpdateNotice({
