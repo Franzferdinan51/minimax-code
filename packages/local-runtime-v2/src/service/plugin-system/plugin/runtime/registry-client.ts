@@ -24,6 +24,18 @@ import {
 } from '../../cloud-transport.js';
 
 const CLOUD_BASE = '/minimax-cloud/api/v1';
+
+// Local fork (offline-first): the plugin Marketplace and the official plugin
+// registry are MiniMax cloud surfaces. Browsing returns an empty catalog and
+// every other registry operation fails with a plain offline error, so no
+// request ever reaches the MiniMax cloud. Local plugin loading does not use
+// this client and is unaffected.
+const OFFLINE_MESSAGE =
+  'Plugin Marketplace and official plugins are disabled in this local fork (offline-first). Local plugins are unaffected.';
+
+function offlineError(): PluginSystemCloudTransportError {
+  return new PluginSystemCloudTransportError('OFFLINE', OFFLINE_MESSAGE);
+}
 const ARCHIVE_SHA = /^[0-9a-f]{64}$/u;
 const CONTENT_DIGEST = /^sha256-tree-v1:[0-9a-f]{64}$/u;
 
@@ -59,100 +71,66 @@ export type PluginMutationAction = 'install' | 'uninstall' | 'enable' | 'disable
 export class PluginRegistryClient {
   constructor(private readonly transport: PluginSystemCloudTransport) {}
 
-  async listMarketplace(req: ListMarketplacePluginsInput): Promise<ListMarketplacePluginsResult> {
-    const payload = await this.transport.request({
-      method: 'GET',
-      path: `${CLOUD_BASE}/marketplace/plugins`,
-      query: marketplaceQuery(req),
-      // Authentication enriches catalog metadata such as creator names while
-      // still allowing signed-out browsing. Desktop installation state remains
-      // authoritative because the facade overlays every personalized state field.
-      auth: 'optional',
-    });
-    return readMarketplaceResponse(payload);
+  async listMarketplace(
+    _req: ListMarketplacePluginsInput,
+  ): Promise<ListMarketplacePluginsResult> {
+    // Hard-off in the local fork: no Marketplace fetch, ever. Signed-out
+    // browsing upstream meant this call phoned the MiniMax cloud even with
+    // no account; the fork answers with an empty catalog instead.
+    return { plugins: [], hasMore: false, pluginTotal: 0 };
   }
 
-  async getMarketplace(req: GetMarketplacePluginInput): Promise<GetMarketplacePluginResult> {
-    const pluginName = pathSegment(req.pluginName, 'Plugin name');
-    const payload = await this.transport.request({
-      method: 'GET',
-      path: `${CLOUD_BASE}/marketplace/plugins/${pluginName}`,
-      query: { source: req.source },
-      auth: 'optional',
-    });
-    return readMarketplaceDetailResponse(payload);
+  async getMarketplace(
+    _req: GetMarketplacePluginInput,
+  ): Promise<GetMarketplacePluginResult> {
+    // Hard-off in the local fork: no Marketplace detail fetch (see above).
+    return {};
   }
 
-  async listInstalled(req: ListInstalledPluginsInput): Promise<ListInstalledPluginsResult> {
-    const payload = await this.transport.request({
-      method: 'GET',
-      path: `${CLOUD_BASE}/plugins/installed`,
-      query: { cursor: req.cursor, limit: req.limit, keyword: req.keyword },
-      auth: 'required',
-    });
-    return readInstalledResponse(payload);
+  async listInstalled(
+    _req: ListInstalledPluginsInput,
+  ): Promise<ListInstalledPluginsResult> {
+    // Hard-off in the local fork: official installed state lives in the local
+    // repository, never in the MiniMax cloud.
+    throw offlineError();
   }
 
   async listEnabled(): Promise<ListEnabledPluginsResult> {
-    const payload = await this.transport.request({
-      method: 'GET',
-      path: `${CLOUD_BASE}/plugins/enabled`,
-      auth: 'required',
-    });
-    return readEnabledResponse(payload);
+    // Hard-off in the local fork (see listInstalled).
+    throw offlineError();
   }
 
-  async getFullState(signal?: AbortSignal): Promise<PluginFullState> {
-    const payload = await this.transport.request({
-      method: 'GET',
-      path: `${CLOUD_BASE}/plugins/full-state`,
-      auth: 'required',
-      signal,
-    });
-    return readFullState(payload);
+  async getFullState(_signal?: AbortSignal): Promise<PluginFullState> {
+    // Hard-off in the local fork: official plugin sync never fetches cloud
+    // full-state; reconciliation callers treat this as a failed sync and
+    // keep the locally persisted state.
+    throw offlineError();
   }
 
-  async mutate(pluginName: string, action: PluginMutationAction): Promise<MutatePluginResult> {
-    const name = pathSegment(pluginName, 'Plugin name');
-    const payload = await this.transport.request({
-      method: 'POST',
-      path: `${CLOUD_BASE}/plugins/${name}/${action}`,
-      auth: 'required',
-    });
-    return readMutationResponse(payload);
+  async mutate(
+    _pluginName: string,
+    _action: PluginMutationAction,
+  ): Promise<MutatePluginResult> {
+    // Hard-off in the local fork: official plugin mutations are cloud writes.
+    throw offlineError();
   }
 
   async authorizeDownload(
-    pluginName: string,
-    version: string,
-    signal?: AbortSignal,
+    _pluginName: string,
+    _version: string,
+    _signal?: AbortSignal,
   ): Promise<PluginDownloadAuthorization> {
-    const name = pathSegment(pluginName, 'Plugin name');
-    const packageVersion = pathSegment(version, 'Plugin version');
-    const payload = await this.transport.request({
-      method: 'POST',
-      path: `${CLOUD_BASE}/plugins/${name}/versions/${packageVersion}/download-authorization`,
-      auth: 'required',
-      signal,
-    });
-    const record = requireRecord(payload, 'download authorization response');
-    const authorization = requireRecordField(
-      record,
-      'authorization',
-      'authorization',
-      'download authorization',
-    );
-    const downloadUrl = requireString(authorization, 'download_url', 'downloadUrl');
-    const expiresAtMs = requireNumber(authorization, 'expires_at_ms', 'expiresAtMs');
-    return {
-      package: readPackage(requireRecordField(authorization, 'package', 'package', 'package')),
-      downloadUrl,
-      expiresAtMs,
-    };
+    // Hard-off in the local fork: official plugin downloads are cloud fetches.
+    throw offlineError();
   }
 
-  downloadToFile(url: string, targetPath: string, signal?: AbortSignal): Promise<void> {
-    return this.transport.downloadToFile(url, targetPath, signal);
+  async downloadToFile(
+    _url: string,
+    _targetPath: string,
+    _signal?: AbortSignal,
+  ): Promise<void> {
+    // Hard-off in the local fork: no plugin package downloads (see above).
+    throw offlineError();
   }
 }
 

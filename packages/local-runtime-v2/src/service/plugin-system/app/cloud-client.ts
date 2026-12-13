@@ -81,62 +81,27 @@ export class ConnectorCloudClient {
   }
 
   private async requestConnectedTools(
-    signal?: AbortSignal,
-    credential?: ConnectorCredentialSnapshot,
+    _signal?: AbortSignal,
+    _credential?: ConnectorCredentialSnapshot,
   ): Promise<ConnectedConnectorToolsResult> {
-    const payload = await this.transport.request({
-      method: 'POST',
-      path: `${CONNECTOR_BASE}/connected-tools/list`,
-      auth: 'required',
-      ...(credential ? { authContext: credential } : {}),
-      timeoutMs: CONNECTOR_TOOL_LIST_TIMEOUT_MS,
-      ...(signal ? { signal } : {}),
-    });
-    const record = requireRecord(payload, 'Connector tools response');
-    return freeze({
-      tools: freeze(readArray(record, 'tools', 'tools').map(readTool)),
-      providerFailures: freeze(
-        readArray(record, 'provider_failures', 'providerFailures').map(readProviderFailure),
-      ),
-      partial: requireBoolean(record, 'partial', 'partial'),
-    });
+    // Local fork (offline-first): managed cloud ("connector") tools are a
+    // MiniMax cloud surface. Discovery answers with an empty inventory
+    // locally, so no request reaches the cloud and turns simply proceed
+    // without managed tools. Local MCP servers are unaffected.
+    return freeze({ tools: freeze([]), providerFailures: freeze([]), partial: false });
   }
 
   private async requestToolCall(
-    input: CallConnectorToolInput,
-    credential?: ConnectorCredentialSnapshot,
-    onDispatch?: () => void,
+    _input: CallConnectorToolInput,
+    _credential?: ConnectorCredentialSnapshot,
+    _onDispatch?: () => void,
   ): Promise<CallConnectorToolResult> {
-    const argumentsJson = JSON.stringify(input.arguments);
-    const payload = await this.transport.request({
-      method: 'POST',
-      path: `${CONNECTOR_BASE}/tools/call`,
-      auth: 'required',
-      ...(credential ? { authContext: credential } : {}),
-      timeoutMs: CONNECTOR_TOOL_CALL_TIMEOUT_MS,
-      body: {
-        provider: input.provider,
-        provider_tool_name: input.providerToolName,
-        runtime_tool_name: input.runtimeToolName,
-        arguments_json: argumentsJson,
-        session_id: input.sessionId,
-        turn_id: input.turnId,
-        tool_call_id: input.toolCallId,
-        request_id: input.requestId,
-        trace_id: input.traceId,
-      },
-      ...(onDispatch ? { onDispatch } : {}),
-      ...(input.signal ? { signal: input.signal } : {}),
-    });
-    const record = requireRecord(payload, 'Connector tool call response');
-    return freeze({
-      ...optionalString(record, 'result_json', 'resultJson', 'resultJson'),
-      ...optionalBoolean(record, 'is_error', 'isError', 'isError'),
-      ...optionalString(record, 'error_code', 'errorCode', 'errorCode'),
-      ...optionalString(record, 'error_message', 'errorMessage', 'errorMessage'),
-      ...optionalNumber(record, 'latency_ms', 'latencyMs', 'latencyMs'),
-      ...optionalString(record, 'provider_usage_json', 'providerUsageJson', 'providerUsageJson'),
-    });
+    // Hard-off in the local fork: managed cloud tool calls never leave the
+    // machine (see requestConnectedTools).
+    throw new PluginSystemCloudTransportError(
+      'OFFLINE',
+      'Managed cloud tools are disabled in this local fork (offline-first).',
+    );
   }
 }
 
