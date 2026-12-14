@@ -560,11 +560,11 @@ export interface BetaConfig {
    */
   threadGoal: boolean;
   /**
-   * Bundled mcode-tools CLI and Electron Device Flow integration. Packaged
-   * dev/test/staging/prod builds default ON on macOS/Linux/Windows. An explicit
-   * config.yaml false value may opt any supported build out. This switch does
-   * not control native web_search; Electron, TUI and CLI use the native tool
-   * without starting the built-in Matrix MCP.
+   * Bundled mcode-tools CLI and Electron Device Flow integration. HARD-OFF
+   * in this local fork (see resolveBetaFeature): the CLI is a MiniMax
+   * managed-service client, so it never runs here regardless of build or
+   * config. This switch does not control native web_search; Electron, TUI
+   * and CLI use the native tool without starting the built-in Matrix MCP.
    */
   mcodeTools: boolean;
   /**
@@ -825,6 +825,13 @@ export function resolveBetaFeature(
   configured: unknown,
   context: BetaFeatureResolutionContext = {},
 ): boolean {
+  // Local fork (offline-first): the bundled mcode-tools CLI is a MiniMax
+  // managed-service client — Matrix media/generation and connector tools
+  // served over an account auth lease. It is hard-off in this fork: no
+  // build default and no explicit opt-in, so the lease broker never starts
+  // and the model is never steered to it. Configured MCP servers and local
+  // plugin loading are separate surfaces and are unaffected.
+  if (feature === "mcodeTools") return false;
   const def: BetaFeatureDef = BETA_FEATURE_DEFS[feature];
   const channelRank = VISIBILITY_RANK[getBetaFeatureChannel(context)];
   const defaultBuildEnvironment =
