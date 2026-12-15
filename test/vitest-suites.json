@@ -140,6 +140,7 @@
       "packages/local-runtime/test/unit/cron/once-time.test.ts",
       "packages/local-runtime/test/unit/local-memory-edit-literal.test.ts",
       "packages/local-runtime/test/unit/content-safety-api-fail-policy.test.ts",
+      "packages/local-runtime/test/unit/content-safety-offline.test.ts",
       "packages/local-runtime/test/unit/content-safety-api-v2.test.ts",
       "packages/local-runtime/test/unit/content-safety-turn-v2.test.ts",
       "packages/local-runtime/test/unit/local-runtime-host-input-safety-v2.test.ts",

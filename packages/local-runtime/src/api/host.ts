@@ -49,10 +49,7 @@ import {
   updateLocalConfigFile,
   type LocalConfigUpdateResult,
 } from "../config/update.js";
-import {
-  createContentSafetyChecker,
-  type ContentSafetyChecker,
-} from "../content-safety/api.js";
+import { type ContentSafetyChecker } from "../content-safety/api.js";
 import type { LocalCronRuntime } from "../cron/index.js";
 import { SqliteLocalCronStore } from "../cron/index.js";
 import { createCuScreenshotPrunerHook } from "../cu/cu-screenshot-pruner.js";
@@ -635,13 +632,17 @@ export class LocalRuntimeApiHost {
       this,
       this.runtimeConversation,
     );
-    const contentSafetyChecker = createContentSafetyChecker({
-      apiVersion: "v2",
-      authContextGetter: this.authContextGetter,
-      authContextInvalidator: this.authContextInvalidator,
-      routingContextGetter: this.routingContextGetter,
-      fetchImpl: this.fetchImpl,
-      testBaseURLGetter: () => this.configGetter().contentReview?.testBaseURL,
+    // Local fork (offline-first, phase 4): content review is a MiniMax
+    // server surface - every verdict round-trips user text to
+    // agent.minimax.io/.cn and fails closed without a managed login, which
+    // blocks local turns and local skill/agent writes. Every safety
+    // consumer in the CLI/TUI path funnels to this one checker (the v2
+    // services take it via compat/v1/runtime.ts), so the fork binds a
+    // local pass-through here: no remote review, no fetch, nothing
+    // blocked. createContentSafetyChecker and its gateway transport stay
+    // in tree for upstream sync, unused by this host.
+    const contentSafetyChecker: ContentSafetyChecker = async () => ({
+      pass: true,
     });
     this.contentSafetyChecker = contentSafetyChecker;
     this.agentName = hostAgentName;
