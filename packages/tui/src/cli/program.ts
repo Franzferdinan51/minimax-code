@@ -189,7 +189,7 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
     );
 
   applyProfileCliOption(
-    acp.command('login').description('Sign in to use MiniMax Code Agent features'),
+    acp.command('login').description('Show that MiniMax sign-in is removed in this local fork'),
   )
     .option('--region <region>', 'account region: cn or global', parseLoginRegion)
     .option('--no-browser', 'print the authorization URL without opening a browser')
@@ -201,7 +201,7 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
     );
 
   applyProfileCliOption(
-    program.command('login').description('Sign in to use MiniMax Code Agent features'),
+    program.command('login').description('Show that MiniMax sign-in is removed in this local fork'),
   )
     .option('--region <region>', 'account region: cn or global', parseLoginRegion)
     .option('--no-browser', 'print the authorization URL without opening a browser')

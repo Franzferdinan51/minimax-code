@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { runTuiLogin, runTuiLogout } from '../../src/cli/auth-command.js';
+import {
+  MCODE_LOCAL_LOGIN_NOTICE,
+  runTuiLogin,
+  runTuiLogout,
+} from '../../src/cli/auth-command.js';
 
 describe('Minimax Code auth commands', () => {
   it.each([true, false])('returns after dispatching browser logout (%s)', async (openBrowser) => {
@@ -77,92 +81,27 @@ describe('Minimax Code auth commands', () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 
-  it('prints Device Flow instructions without exposing the internal device_code', async () => {
-    const stderr: string[] = [];
-    const openedTargets: string[] = [];
-    const login = vi.fn(async (onProgress) => {
-      onProgress?.({
-        state: 'device-authorization',
-        userCode: 'ABCD-EFGH',
-        verificationUri: 'https://account.example.test/device',
-        verificationUriComplete:
-          'https://account.example.test/device?user_code=ABCD-EFGH',
-        expiresInSec: 300,
-      });
-      return { state: 'authenticated' as const, message: 'Signed in with MiniMax.' };
+  it('login is a local notice: no OAuth application, no browser, no network', async () => {
+    const createApplication = vi.fn(() => {
+      throw new Error('login must not create an auth application in the local fork');
     });
-
-    await runTuiLogin({
-      region: 'en',
-      createApplication: () => ({ login, logout: vi.fn() }),
-      writeError: (value) => stderr.push(value),
-      openExternalTarget: async (target) => {
-        openedTargets.push(target);
-      },
-    });
-
-    expect(stderr.join('')).toBe(
-      'Open: https://account.example.test/device?user_code=ABCD-EFGH&client_surface=tui&download_source=mcode-internal\nCode: ABCD-EFGH\nWaiting for authorization…\n',
-    );
-    expect(openedTargets).toEqual([
-      'https://account.example.test/device?user_code=ABCD-EFGH&client_surface=tui&download_source=mcode-internal',
-    ]);
-    expect(stderr.join('')).not.toContain('device-secret');
-  });
-
-  it('keeps mcode login usable without a desktop browser when explicitly disabled', async () => {
-    const stderr: string[] = [];
-    const openedTargets: string[] = [];
-    const login = vi.fn(async (onProgress) => {
-      onProgress?.({
-        state: 'device-authorization',
-        userCode: 'ABCD-EFGH',
-        verificationUri: 'https://account.example.test/device',
-        expiresInSec: 300,
-      });
-      return { state: 'authenticated' as const, message: 'Signed in with MiniMax.' };
-    });
-
-    await runTuiLogin({
-      openBrowser: false,
-      createApplication: () => ({ login, logout: vi.fn() }),
-      writeError: (value) => stderr.push(value),
-      openExternalTarget: async (target) => {
-        openedTargets.push(target);
-      },
-    });
-
-    expect(openedTargets).toEqual([]);
-    expect(stderr.join('')).toContain(
-      'Open: https://account.example.test/device?client_surface=tui&download_source=mcode-internal',
-    );
-  });
-
-  it('continues Device Flow when opening the default browser fails', async () => {
-    const stderr: string[] = [];
-    const login = vi.fn(async (onProgress) => {
-      onProgress?.({
-        state: 'device-authorization',
-        userCode: 'ABCD-EFGH',
-        verificationUri: 'https://account.example.test/device',
-        expiresInSec: 300,
-      });
-      return { state: 'authenticated' as const, message: 'Signed in with MiniMax.' };
-    });
+    const writeError = vi.fn();
+    const openExternalTarget = vi.fn(async () => {});
 
     await expect(
-      runTuiLogin({
-        createApplication: () => ({ login, logout: vi.fn() }),
-        writeError: (value) => stderr.push(value),
-        openExternalTarget: async () => {
-          throw new Error('no desktop session');
-        },
-      }),
-    ).resolves.toBe('Signed in with MiniMax.');
-    await vi.waitFor(() =>
-      expect(stderr.join('')).toContain(
-        "Couldn't open the default browser. Open the authorization URL above manually.",
-      ),
+      runTuiLogin({ createApplication, writeError, openExternalTarget }),
+    ).resolves.toBe(MCODE_LOCAL_LOGIN_NOTICE);
+
+    expect(createApplication).not.toHaveBeenCalled();
+    expect(writeError).not.toHaveBeenCalled();
+    expect(openExternalTarget).not.toHaveBeenCalled();
+    expect(MCODE_LOCAL_LOGIN_NOTICE).toContain('removed in this local fork');
+    expect(MCODE_LOCAL_LOGIN_NOTICE).toContain('provider add');
+  });
+
+  it('login notice is the same with a region and the browser disabled', async () => {
+    await expect(runTuiLogin({ region: 'en', openBrowser: false })).resolves.toBe(
+      MCODE_LOCAL_LOGIN_NOTICE,
     );
   });
 });

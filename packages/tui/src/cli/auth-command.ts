@@ -1,5 +1,4 @@
 import type { McodeAuthApplication } from '../auth/application.js';
-import { markTuiAuthorizationUrl } from '../auth/authorization-url.js';
 import { createDefaultMcodeAuthApplication } from '../auth/factory.js';
 import {
   createTuiExternalTargetOpener,
@@ -23,26 +22,16 @@ export interface RunTuiAuthCommandOptions {
   readonly openExternalTarget?: TuiExternalTargetOpener;
 }
 
-export async function runTuiLogin(options: RunTuiAuthCommandOptions = {}): Promise<string> {
-  const application = options.createApplication
-    ? options.createApplication(options.region)
-    : await createAuthApplication(options.region, options.prepareDataDir);
-  const writeError = options.writeError ?? ((value: string) => process.stderr.write(value));
-  const result = await application.login((progress) => {
-    const authorizationUrl = markTuiAuthorizationUrl(
-      progress.verificationUriComplete ?? progress.verificationUri,
-    );
-    writeError(
-      `Open: ${authorizationUrl}\nCode: ${progress.userCode}\nWaiting for authorization…\n`,
-    );
-    if (options.openBrowser === false) return;
-    const openExternalTarget =
-      options.openExternalTarget ?? createTuiExternalTargetOpener(process.cwd());
-    void openExternalTarget(authorizationUrl).catch(() => {
-      writeError("Couldn't open the default browser. Open the authorization URL above manually.\n");
-    });
-  });
-  return result.message;
+export const MCODE_LOCAL_LOGIN_NOTICE =
+  'MiniMax sign-in is removed in this local fork. No account is needed: ' +
+  'add a local provider with `mcode provider add --use` and run against ' +
+  'your own endpoint (for example LM Studio).';
+
+export async function runTuiLogin(_options: RunTuiAuthCommandOptions = {}): Promise<string> {
+  // Local fork: there is no MiniMax account login. Never create the OAuth
+  // application, never start a device flow, never open a browser, and never
+  // touch the network -- just tell the user how local providers work.
+  return MCODE_LOCAL_LOGIN_NOTICE;
 }
 
 export async function runTuiLogout(options: RunTuiAuthCommandOptions = {}): Promise<string> {
