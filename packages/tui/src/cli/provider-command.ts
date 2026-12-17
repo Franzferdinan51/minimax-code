@@ -185,8 +185,23 @@ async function createProviderCommandContext(
 
 function formatSnapshot(snapshot: McodeProviderSnapshot, json: boolean): string {
   if (json) return JSON.stringify(snapshot, null, 2);
+  // Local fork: a built-in MiniMax row's snapshot `active` flag only records
+  // which MiniMax credential source is selected, and that source defaults to
+  // Token Plan when it was never configured. In this list, `*`/active must
+  // mean the provider that supplies the model that will run: a custom
+  // provider holding the selected model wins, and a MiniMax row counts only
+  // with a real saved credential. The OAuth row never carries one (sign-in
+  // is removed in this fork), so it can never be the active source here.
+  const customActive = snapshot.providers.some(
+    (provider) => provider.kind === 'custom' && provider.active,
+  );
   const lines = snapshot.providers.map((provider) => {
-    const state = provider.active ? 'active' : provider.enabled ? 'enabled' : 'disabled';
+    const isMinimaxRow =
+      provider.kind === 'minimax-oauth' || provider.kind === 'minimax-api-key';
+    const active = isMinimaxRow
+      ? provider.active && provider.hasApiKey && !customActive
+      : provider.active;
+    const state = active ? 'active' : provider.enabled ? 'enabled' : 'disabled';
     const credential =
       provider.kind === 'minimax-oauth'
         ? 'managed login'
@@ -195,7 +210,7 @@ function formatSnapshot(snapshot: McodeProviderSnapshot, json: boolean): string 
           : provider.hasApiKey
             ? (provider.maskedApiKey ?? 'key saved')
             : 'no key';
-    return `${provider.active ? '*' : ' '} ${provider.providerId}\t${state}\t${credential}`;
+    return `${active ? '*' : ' '} ${provider.providerId}\t${state}\t${credential}`;
   });
   return lines.join('\n');
 }
