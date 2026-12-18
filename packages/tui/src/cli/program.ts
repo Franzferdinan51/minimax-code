@@ -249,7 +249,7 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
   const decision = program
     .command('decision')
     .description(
-      'Configure the decision layer (a decision model rates each task and sets the turn reasoning effort)',
+      'Configure the decision layer (a decision model rates each task against the work tools and narrows the turn tool surface)',
     );
 
   decision

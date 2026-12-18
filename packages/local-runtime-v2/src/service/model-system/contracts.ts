@@ -140,7 +140,9 @@ export interface LocalRuntimeConfig {
   };
   /**
    * Decision layer (local fork): when enabled, a decision-typed catalog
-   * model rates each task and the verdict sets the turn's reasoning effort.
+   * model rates each task against the candidate work tools and the
+   * verdict narrows the turn's offered tool surface; it never touches
+   * the turn's reasoning effort or its model.
    * The model is a model key; membership in the decision role is the
    * catalog's `decision` type tag, never a name.
    */

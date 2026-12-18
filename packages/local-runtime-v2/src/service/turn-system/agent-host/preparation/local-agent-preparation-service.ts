@@ -43,8 +43,11 @@ import {
 } from './session-model-selection.js';
 import {
   appendDecisionRecord,
-  requestRouteDecision,
+  applyDecisionToolPruning,
+  planToolGuidance,
+  requestToolScores,
   selectDecisionModel,
+  selectToolCandidates,
 } from './decision-layer.js';
 
 export interface LocalAgentPreparationServiceOptions {
@@ -117,15 +120,13 @@ export class LocalAgentPreparationService
 
   async prepare(input: LocalTurnPreparationInput): Promise<LocalTurnPreparation> {
     const requestedModel = toModelOverride(input.request.input.model);
-    const guidedModel = await this.decisionGuidedModel(input, requestedModel);
-    const model = guidedModel ?? requestedModel;
-    return this.prepareResolved({
+    const preparation = await this.prepareResolved({
       session: input.session,
       agent: input.agent,
       turnId: input.turnId,
       isSessionFirstTurn: input.history.messages.length === 0,
       ...(input.desktopCapabilities ? { desktopCapabilities: input.desktopCapabilities } : {}),
-      ...(model ? { model } : {}),
+      ...(requestedModel ? { model: requestedModel } : {}),
       ...(input.request.clientIntent ? { clientIntent: input.request.clientIntent } : {}),
       ...(input.promptRead ? { promptRead: input.promptRead } : {}),
       // A continuation resumes the last Turn without a new user message, so it has
@@ -136,6 +137,7 @@ export class LocalAgentPreparationService
       // Only a real Turn may pin the Session's model; compaction and side builds never do.
       sessionModelPin: sessionModelPinRequest(input.history.messages),
     });
+    return this.decisionToolGuidance(input, preparation);
   }
 
   prepareCompaction(input: ContextCompactionPreparationInput): Promise<LocalTurnPreparation> {
@@ -184,39 +186,34 @@ export class LocalAgentPreparationService
     return credential;
   }
 
-/**
+  /**
    * The decision layer's per-Turn guidance (local-fork port of grok-local's
    * SystemOne decision layer): when the layer is on, a decision model rates
-   * the task and the verdict comes back as a thinking-effort override for
-   * this Turn, applied through the same per-request channel a client's own
-   * effort selection uses. An explicit effort on the request always wins —
-   * the user's own choice is never overridden. A disabled layer is fully
-   * inert (not even a catalog read), and every failure is fail-open: this
-   * method never throws and never holds a Turn past the decision timeout.
+   * the task against the candidate work tools, and the tools it confidently
+   * judges unneeded are held out of this Turn's offered surface through the
+   * built AgentConfig's own `disallowedTools` selector — the tool catalog's
+   * existing gate does the removal. The verdict never touches the Turn's
+   * model or its reasoning effort (Duckets, 2026-12-18: "Decisions shouldn't
+   * be modified thinking it should be for tool calls and stuff"). A disabled
+   * layer is fully inert (not even a catalog read), and every failure is
+   * fail-open: this method never throws and never holds a Turn past the
+   * decision timeout.
    */
-  private async decisionGuidedModel(
+  private async decisionToolGuidance(
     input: LocalTurnPreparationInput,
-    model: LocalAgentModelOverride | undefined,
-  ): Promise<LocalAgentModelOverride | undefined> {
+    preparation: LocalTurnPreparation,
+  ): Promise<LocalTurnPreparation> {
     try {
-      if (input.request.executionMode === 'continuation') return undefined;
+      if (input.request.executionMode === 'continuation') return preparation;
       const config = this.options.configBuilder.readRuntimeConfig();
-      if (!resolveDecisionLayerEnabled(config)) return undefined;
+      if (!resolveDecisionLayerEnabled(config)) return preparation;
       const taskText = input.request.input.text?.trim();
-      if (!taskText) return undefined;
+      if (!taskText) return preparation;
       const base = {
         ts: new Date().toISOString(),
         sessionId: input.session.sessionId,
         turnId: input.turnId,
       } as const;
-      if (model?.thinking?.effort !== undefined) {
-        appendDecisionRecord(config.dataDir, {
-          ...base,
-          kind: 'skipped',
-          reason: 'explicit-effort',
-        });
-        return undefined;
-      }
       const selection = await selectDecisionModel(config);
       if ('error' in selection) {
         appendDecisionRecord(config.dataDir, {
@@ -224,33 +221,63 @@ export class LocalAgentPreparationService
           kind: 'skipped',
           reason: selection.error,
         });
-        return undefined;
+        return preparation;
       }
-      const verdict = await requestRouteDecision(
+      const profile = readAgentProfile(preparation.agentConfig);
+      if (!profile) {
+        appendDecisionRecord(config.dataDir, {
+          ...base,
+          kind: 'skipped',
+          model: selection.target.modelId,
+          reason: 'no-agent-profile',
+        });
+        return preparation;
+      }
+      const { candidates, protectedNames } = selectToolCandidates(profile.configSelection);
+      if (candidates.length === 0) {
+        appendDecisionRecord(config.dataDir, {
+          ...base,
+          kind: 'skipped',
+          model: selection.target.modelId,
+          reason: 'no-tool-candidates',
+        });
+        return preparation;
+      }
+      const scores = await requestToolScores(
         selection.target,
         taskText,
+        candidates,
         resolveDecisionTimeoutMs(config),
       );
-      if (!verdict) {
+      if (!scores) {
         appendDecisionRecord(config.dataDir, {
           ...base,
           kind: 'fail-open',
           model: selection.target.modelId,
           reason: 'no-verdict',
         });
-        return undefined;
+        return preparation;
       }
+      const guidance = planToolGuidance(scores, protectedNames);
+      const prunedConfig =
+        guidance.pruned.length > 0
+          ? applyDecisionToolPruning(preparation.agentConfig, guidance.pruned)
+          : undefined;
       appendDecisionRecord(config.dataDir, {
         ...base,
         kind: 'decision',
         model: selection.target.modelId,
-        tier: verdict.tier,
-        effort: verdict.effort,
-        confidence: verdict.confidence,
+        tools: guidance.scores,
+        pruned: prunedConfig ? guidance.pruned : [],
+        ...(guidance.uncertain
+          ? { reason: 'uncertain' }
+          : guidance.pruned.length > 0 && !prunedConfig
+            ? { reason: 'pruning-not-applied' }
+            : {}),
       });
-      return { ...model, thinking: { effort: verdict.effort } };
+      return prunedConfig ? { ...preparation, agentConfig: prunedConfig } : preparation;
     } catch {
-      return undefined;
+      return preparation;
     }
   }
 

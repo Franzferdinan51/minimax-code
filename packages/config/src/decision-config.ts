@@ -2,8 +2,12 @@ import { isModelKey } from './advisor-config.js';
 
 /**
  * The decision layer (local-fork port of grok-local's SystemOne decision
- * layer): before a turn, a purpose-built decision model rates the task and
- * the runtime applies the verdict as the turn's reasoning effort.
+ * layer): before a turn, a purpose-built decision model rates the task
+ * against the candidate work tools, and the runtime holds the tools it
+ * confidently judges unneeded out of that turn's offered surface. The
+ * verdict never touches the turn's reasoning effort or its model
+ * (Duckets, 2026-12-18: decisions are "for tool calls and stuff", not
+ * thinking).
  *
  * The decision model is a role, not a product. Duckets' rule for the port:
  * "it should be able to use any decision model i want" — any model the
