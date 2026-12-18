@@ -5919,21 +5919,19 @@ describe("createTuiApp", () => {
     ).toContain("MiniMax sign-in is removed in this local fork");
     await app.stop();
   });
-  it("clears Runtime auth context when the shared account is already signed out", async () => {
+  it("shows the local logout notice for /logout without calling auth or opening a browser", async () => {
     const notifyAuthContextChanged = vi.fn(async () => undefined);
-    const logoutUrl =
-      "https://agent.minimax.cn/auth/logout?logout_redirect_uri=https%3A%2F%2Fagent.minimax.cn";
     const openExternalTarget = vi.fn(() => new Promise<void>(() => {}));
+    const auth = {
+      login: vi.fn(),
+      logout: vi.fn(async () => ({
+        state: "signed-out" as const,
+        message: "Signed out of MiniMax.",
+      })),
+    };
     const app = createTuiApp({
       runtime: createRuntime(),
-      auth: {
-        login: vi.fn(),
-        logout: vi.fn(async () => ({
-          state: "already-signed-out" as const,
-          message: "Already signed out of MiniMax.",
-          logoutUrl,
-        })),
-      },
+      auth,
       terminal: new FakeTerminal(),
       version: "0.1.0",
       workspaceDir: "/workspace",
@@ -5945,16 +5943,15 @@ describe("createTuiApp", () => {
 
     await app.submit("/logout");
 
-    expect(notifyAuthContextChanged).toHaveBeenCalledOnce();
-    expect(notifyAuthContextChanged).toHaveBeenCalledWith("logged_out");
-    expect(openExternalTarget).toHaveBeenCalledWith(logoutUrl);
-    expect(app.transcript.snapshot()).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          content: `Finish signing out in your browser:\n${logoutUrl}`,
-        }),
-      ]),
-    );
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(notifyAuthContextChanged).not.toHaveBeenCalled();
+    expect(openExternalTarget).not.toHaveBeenCalled();
+    expect(
+      app.transcript
+        .snapshot()
+        .map((cell) => cell.content)
+        .join("\n"),
+    ).toContain("MiniMax sign-out is removed in this local fork");
     await app.stop();
   });
 

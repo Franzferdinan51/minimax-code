@@ -57,12 +57,8 @@ import {
   type McodeBusinessTelemetry,
 } from '../analytics/business-telemetry.js';
 import { createDefaultMcodeAuthApplication } from '../auth/factory.js';
-import { createMcodeSharedAuthSession } from '../runtime/auth-session.js';
-import {
-  MCODE_OAUTH_SCOPES,
-  resolveMCodeOAuthEndpointConfig,
-  type MCodeOAuthCore,
-} from '@mavis/oauth-core';
+import { createLocalDormantAuthCore } from '../runtime/local-auth-core.js';
+import { MCODE_OAUTH_SCOPES } from '@mavis/oauth-core';
 import {
   resolveTuiManagedBackendLane,
   resolveTuiStartupEnvironmentOption,
@@ -190,7 +186,6 @@ export interface LaunchTuiDependencies {
   writeTuiMode?: typeof writeTuiModeSetting;
   readTuiTheme?: typeof readTuiThemeSetting;
   writeTuiTheme?: typeof writeTuiThemeSetting;
-  createSharedAuthSession?: typeof createMcodeSharedAuthSession;
   createAuthApplication?: typeof createDefaultMcodeAuthApplication;
 }
 
@@ -248,13 +243,10 @@ export async function launchTui(
   });
   const bedrockLane = resolveTuiManagedBackendLane(options.lane, authEnvironment.buildEnv);
   const routingContext = bedrockLane ? { bedrockLane } : undefined;
-  const sharedAuthCore: MCodeOAuthCore = (
-    dependencies.createSharedAuthSession ?? createMcodeSharedAuthSession
-  )({
-    dataDir,
-    ...authEnvironment,
-    oauthEndpoints: resolveMCodeOAuthEndpointConfig(process.env, authEnvironment),
-  });
+  // Local fork: no MiniMax account exists, so the shared auth core is
+  // the dormant local stand-in -- startup never constructs the real
+  // OAuth core or its credential store (see ../runtime/local-auth-core.ts).
+  const sharedAuthCore = createLocalDormantAuthCore();
   const incidentIdentityClient = new TuiMatrixAccountClient({
     authContextGetter: () => undefined,
     ...(routingContext ? { routingContextGetter: () => routingContext } : {}),

@@ -11,7 +11,10 @@ import {
 } from '../../commands/catalog.js';
 import type { TuiComposerDraft } from '../../features/composer/draft.js';
 import type { TuiWorkspaceRoots } from '../../features/composer/workspace-roots.js';
-import { MCODE_LOCAL_LOGIN_NOTICE } from '../../../auth/local-login-notice.js';
+import {
+  MCODE_LOCAL_LOGIN_NOTICE,
+  MCODE_LOCAL_LOGOUT_NOTICE,
+} from '../../../auth/local-login-notice.js';
 import { TuiPermissionModePicker } from '../../features/interaction/permission-mode-picker.js';
 import {
   TuiSettingsPicker,
@@ -1403,7 +1406,7 @@ export class TuiCommandFlow {
         this.pendingLoginContinuation = undefined;
         this.showLoginRegionPicker();
       },
-      logout: () => this.runAuthCommand('logout'),
+      logout: () => this.showLocalLogoutNotice(),
       doctor: async () => this.options.featureFlow.showConfigurationInspection(false),
       context: async () => this.options.activeRunFlow.showContext(),
       steer: async ({ raw }) => {
@@ -1667,6 +1670,17 @@ export class TuiCommandFlow {
     // application, no device flow, no browser, no network.
     this.pendingLoginContinuation = undefined;
     this.options.append(MCODE_LOCAL_LOGIN_NOTICE);
+    this.options.onChanged();
+  }
+
+  private showLocalLogoutNotice(): void {
+    // Local fork: there is no MiniMax account session to end. /logout is
+    // dormant like /login (see showLoginRegionPicker): show the local
+    // notice instead of running the auth application -- no OAuth core,
+    // no browser sign-out page, no network. runAuthCommand stays in the
+    // tree for upstream sync, now unused by both operations.
+    this.pendingLoginContinuation = undefined;
+    this.options.append(MCODE_LOCAL_LOGOUT_NOTICE);
     this.options.onChanged();
   }
 

@@ -332,12 +332,13 @@ const COMMAND_SOURCES: readonly TuiCommandSource[] = [
     visibleWhen: (context) => !context.managedTokenPresent,
   },
   {
+    // Local fork: /logout shows the local sign-out notice (there is no
+    // managed account session to end), so it is not gated on a managed
+    // token being present the way upstream gates it.
     name: 'logout',
     description: 'Sign out of the shared Desktop account',
     category: 'Runtime',
     discoverability: 'contextual',
-    visibleWhen: (context) => context.managedTokenPresent,
-    unavailableReason: 'No managed MiniMax account is signed in.',
   },
   {
     ...TUI_COMMAND_DESCRIPTORS.doctor,

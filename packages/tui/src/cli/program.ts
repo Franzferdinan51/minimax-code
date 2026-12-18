@@ -213,7 +213,7 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
     );
 
   applyProfileCliOption(
-    program.command('logout').description('Sign out of the MiniMax account used by this CLI'),
+    program.command('logout').description('Show that MiniMax sign-out is removed in this local fork'),
   )
     .option('--region <region>', 'account region: cn or global', parseLoginRegion)
     .allowExcessArguments(false)

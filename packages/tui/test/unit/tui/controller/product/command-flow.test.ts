@@ -4,7 +4,10 @@ import {
   MINIMAX_CODE_TUI_LOGIN_REQUIRED_MESSAGE,
   TuiLoginRequiredError,
 } from "../../../../../src/application/login-gate.js";
-import { MCODE_LOCAL_LOGIN_NOTICE } from "../../../../../src/auth/local-login-notice.js";
+import {
+  MCODE_LOCAL_LOGIN_NOTICE,
+  MCODE_LOCAL_LOGOUT_NOTICE,
+} from "../../../../../src/auth/local-login-notice.js";
 
 function createFeatureFlowMock() {
   return {
@@ -127,6 +130,21 @@ describe("TuiCommandFlow", () => {
     expect(append).toHaveBeenCalledWith(MCODE_LOCAL_LOGIN_NOTICE);
     expect(surface.show).not.toHaveBeenCalled();
     expect(auth.login).not.toHaveBeenCalled();
+  });
+  it("shows the local logout notice for /logout without calling auth", async () => {
+    const append = vi.fn();
+    const surface = { show: vi.fn(), close: vi.fn(() => true) };
+    const auth = { login: vi.fn(), logout: vi.fn() };
+    const flow = createReadinessCommandFlow({
+      whenReady: vi.fn(async () => undefined),
+      append,
+      surface,
+      auth,
+    });
+    await expect(flow.submit("/logout")).resolves.toBe("consumed");
+    expect(append).toHaveBeenCalledWith(MCODE_LOCAL_LOGOUT_NOTICE);
+    expect(surface.show).not.toHaveBeenCalled();
+    expect(auth.logout).not.toHaveBeenCalled();
   });
   it("opens /statusline locally without waiting for hydration or submitting a model turn", async () => {
     const showStatusLine = vi.fn();

@@ -15,7 +15,6 @@ import {
   AuthSessionChangedError,
   MCODE_OAUTH_SCOPES,
   requiresInteractiveLogin,
-  resolveMCodeOAuthEndpointConfig,
   type AccessTokenLease,
   type AuthStatusSnapshot,
   type MCodeOAuthCore,
@@ -67,7 +66,7 @@ import {
 import { TuiDailyCheckinApplication } from '../checkin/application.js';
 import type { TuiPermissionMode } from '../application/permission-mode.js';
 import { TuiDailyCheckinHttpGateway } from '../checkin/http-gateway.js';
-import { createMcodeSharedAuthSession } from './auth-session.js';
+import { createLocalDormantAuthCore } from './local-auth-core.js';
 import type { McodeContextMode } from '@mavis/protocol/local';
 import { resolveTuiManagedBackendLane } from '../cli/environment.js';
 import {
@@ -267,14 +266,10 @@ export async function createTuiRuntime(
   let sharedAuthCore: CreateTuiRuntimeDependencies['sharedAuthCore'];
   let initialSharedLeasePromise: Promise<void> = Promise.resolve();
   if (useSharedOAuth) {
-    const activeSharedAuthCore =
-      dependencies.sharedAuthCore ??
-      createMcodeSharedAuthSession({
-        dataDir: options.dataDir,
-        region: authScope.region,
-        buildEnv: authScope.buildEnv,
-        oauthEndpoints: resolveMCodeOAuthEndpointConfig(process.env, authScope),
-      });
+    // Local fork: with no core injected, the shared auth core is the
+    // dormant local stand-in -- the runtime never constructs the real
+    // OAuth core or its credential store on the normal path.
+    const activeSharedAuthCore = dependencies.sharedAuthCore ?? createLocalDormantAuthCore();
     sharedAuthCore = activeSharedAuthCore;
     const projectSharedLease = async (
       signal?: AbortSignal,
