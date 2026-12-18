@@ -22,10 +22,9 @@ export interface RunTuiAuthCommandOptions {
   readonly openExternalTarget?: TuiExternalTargetOpener;
 }
 
-export const MCODE_LOCAL_LOGIN_NOTICE =
-  'MiniMax sign-in is removed in this local fork. No account is needed: ' +
-  'add a local provider with `mcode provider add --use` and run against ' +
-  'your own endpoint (for example LM Studio).';
+import { MCODE_LOCAL_LOGIN_NOTICE } from '../auth/local-login-notice.js';
+
+export { MCODE_LOCAL_LOGIN_NOTICE };
 
 export async function runTuiLogin(_options: RunTuiAuthCommandOptions = {}): Promise<string> {
   // Local fork: there is no MiniMax account login. Never create the OAuth

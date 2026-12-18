@@ -11,7 +11,7 @@ import {
 } from '../../commands/catalog.js';
 import type { TuiComposerDraft } from '../../features/composer/draft.js';
 import type { TuiWorkspaceRoots } from '../../features/composer/workspace-roots.js';
-import { TuiLoginRegionPicker } from '../../features/auth/login-region-picker.js';
+import { MCODE_LOCAL_LOGIN_NOTICE } from '../../../auth/local-login-notice.js';
 import { TuiPermissionModePicker } from '../../features/interaction/permission-mode-picker.js';
 import {
   TuiSettingsPicker,
@@ -201,7 +201,6 @@ type SubmissionReadinessContext = {
 export class TuiCommandFlow {
   readonly catalog: TuiCommandCatalog;
   private preparationTail: Promise<void> = Promise.resolve();
-  private loginRegionPicker: TuiLoginRegionPicker | undefined;
   private pendingLoginContinuation: 'checkin' | undefined;
   private permissionModePicker: TuiPermissionModePicker | undefined;
   private settingsPicker: TuiSettingsPicker | undefined;
@@ -1651,8 +1650,9 @@ export class TuiCommandFlow {
 
   /**
    * Entry point for surfaces outside the command catalog — currently the
-   * `/provider` OAuth row — so sign-in always runs the same region picker and
-   * auth command as `/login`.
+   * `/provider` OAuth row — so sign-in always takes the same path as
+   * `/login`. In this local fork that path is the local login notice:
+   * MiniMax sign-in is removed, so no region picker or device flow opens.
    */
   startMiniMaxLogin(): void {
     this.pendingLoginContinuation = undefined;
@@ -1660,27 +1660,14 @@ export class TuiCommandFlow {
   }
 
   private showLoginRegionPicker(): void {
-    if (!this.options.auth) {
-      this.pendingLoginContinuation = undefined;
-      this.options.append('MiniMax authentication is unavailable in this host.', 'warning');
-      return;
-    }
-    if (this.loginRegionPicker) this.options.surface.close(this.loginRegionPicker);
-    const picker = new TuiLoginRegionPicker(
-      (region) => {
-        if (this.loginRegionPicker !== picker) return;
-        this.options.surface.close(picker);
-        this.loginRegionPicker = undefined;
-        void this.runAuthCommand('login', region);
-      },
-      () => {
-        this.options.surface.close(picker);
-        if (this.loginRegionPicker === picker) this.loginRegionPicker = undefined;
-        this.pendingLoginContinuation = undefined;
-      },
-    );
-    this.loginRegionPicker = picker;
-    this.options.surface.show(picker);
+    // Local fork: MiniMax sign-in is removed. Every TUI login entry point
+    // (the /login handler, startMiniMaxLogin for the /provider OAuth row,
+    // and the /checkin fallback) funnels through here, so showing the local
+    // notice here makes the whole flow dormant: no region picker, no OAuth
+    // application, no device flow, no browser, no network.
+    this.pendingLoginContinuation = undefined;
+    this.options.append(MCODE_LOCAL_LOGIN_NOTICE);
+    this.options.onChanged();
   }
 
   private async runDailyCheckinCommand(): Promise<void> {

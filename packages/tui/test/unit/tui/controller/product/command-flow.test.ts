@@ -4,6 +4,7 @@ import {
   MINIMAX_CODE_TUI_LOGIN_REQUIRED_MESSAGE,
   TuiLoginRequiredError,
 } from "../../../../../src/application/login-gate.js";
+import { MCODE_LOCAL_LOGIN_NOTICE } from "../../../../../src/auth/local-login-notice.js";
 
 function createFeatureFlowMock() {
   return {
@@ -38,6 +39,7 @@ function createReadinessCommandFlow(options: {
   persistTuiMode?: (mode: "regular" | "fullscreen") => void;
   reloadTui?: () => Promise<void>;
   append?: (text: string, kind?: "info" | "warning" | "error") => void;
+  auth?: { login: ReturnType<typeof vi.fn>; logout: ReturnType<typeof vi.fn> };
   queuedCount?: number;
   liveRunId?: () => string | undefined;
 }) {
@@ -91,10 +93,41 @@ function createReadinessCommandFlow(options: {
     append: options.append ?? vi.fn(),
     setHint: options.setHint ?? vi.fn(),
     onChanged: vi.fn(),
+    ...(options.auth ? { auth: options.auth } : {}),
   });
 }
 
 describe("TuiCommandFlow", () => {
+  it("shows the local login notice for /login without opening a picker or calling auth", async () => {
+    const append = vi.fn();
+    const surface = { show: vi.fn(), close: vi.fn(() => true) };
+    const auth = { login: vi.fn(), logout: vi.fn() };
+    const flow = createReadinessCommandFlow({
+      whenReady: vi.fn(async () => undefined),
+      append,
+      surface,
+      auth,
+    });
+    await expect(flow.submit("/login")).resolves.toBe("consumed");
+    expect(append).toHaveBeenCalledWith(MCODE_LOCAL_LOGIN_NOTICE);
+    expect(surface.show).not.toHaveBeenCalled();
+    expect(auth.login).not.toHaveBeenCalled();
+  });
+  it("shows the local login notice from startMiniMaxLogin without calling auth", () => {
+    const append = vi.fn();
+    const surface = { show: vi.fn(), close: vi.fn(() => true) };
+    const auth = { login: vi.fn(), logout: vi.fn() };
+    const flow = createReadinessCommandFlow({
+      whenReady: vi.fn(async () => undefined),
+      append,
+      surface,
+      auth,
+    });
+    flow.startMiniMaxLogin();
+    expect(append).toHaveBeenCalledWith(MCODE_LOCAL_LOGIN_NOTICE);
+    expect(surface.show).not.toHaveBeenCalled();
+    expect(auth.login).not.toHaveBeenCalled();
+  });
   it("opens /statusline locally without waiting for hydration or submitting a model turn", async () => {
     const showStatusLine = vi.fn();
     const whenReady = vi.fn(() => new Promise<void>(() => undefined));

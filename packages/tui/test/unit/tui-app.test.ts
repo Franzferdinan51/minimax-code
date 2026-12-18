@@ -33,7 +33,6 @@ import {
 } from "../../src/runtime/event-normalizer.js";
 import type { SendMessageReq } from "@mavis/local-runtime-v2/cli-service";
 import type { TuiObservability } from "../../src/observability/local-observability.js";
-import type { McodeAuthProgress } from "../../src/auth/application.js";
 import { formatTuiShortcut } from "../../src/tui/shell/shortcut-labels.js";
 import { createTuiHostKeybindings } from "../../src/tui/shell/keybindings.js";
 import { stripAnsi } from "../../src/tui/rendering/text.js";
@@ -2381,38 +2380,21 @@ describe("createTuiApp", () => {
     await app.stop();
   });
 
-  it("keeps a login-blocked submission editable after current-region sign-in", async () => {
+  it("keeps a login-blocked submission editable and shows the local login notice for /login", async () => {
     const terminal = new FakeTerminal();
     const runtime = createRuntime();
-    let authenticated = false;
-    vi.mocked(runtime.getAccountStatus).mockImplementation(async () =>
-      authenticated
-        ? {
-            status: "ready",
-            defaultModel: "minimax/MiniMax-M2.7",
-            providerId: "minimax",
-            modelId: "MiniMax-M2.7",
-            authMode: "managed-login",
-            modelSource: "token-plan",
-            managedTokenPresent: true,
-            warnings: [],
-          }
-        : {
-            status: "needs-login",
-            authMode: "managed-login",
-            modelSource: "token-plan",
-            managedTokenPresent: false,
-            warnings: [],
-          },
-    );
+    vi.mocked(runtime.getAccountStatus).mockResolvedValue({
+      status: "needs-login",
+      authMode: "managed-login",
+      modelSource: "token-plan",
+      managedTokenPresent: false,
+      warnings: [],
+    });
     const auth = {
-      login: vi.fn(async () => {
-        authenticated = true;
-        return {
-          state: "authenticated" as const,
-          message: "Signed in with MiniMax.",
-        };
-      }),
+      login: vi.fn(async () => ({
+        state: "authenticated" as const,
+        message: "Signed in with MiniMax.",
+      })),
       logout: vi.fn(async () => ({
         state: "signed-out" as const,
         message: "Signed out of MiniMax.",
@@ -2435,30 +2417,19 @@ describe("createTuiApp", () => {
     );
 
     await app.submit("/login");
-    app.interaction.current()?.handleInput("\r");
 
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(app.interaction.current()).toBeUndefined();
     expect(runtime.sendMessage).not.toHaveBeenCalled();
-    app.editor.handleInput("\r");
-    await vi.waitFor(() => expect(runtime.sendMessage).toHaveBeenCalledOnce());
-    expect(runtime.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "session-1",
-        content: "Send this after login",
-        turnId: expect.any(String),
-      }),
-      expect.any(AbortSignal),
-    );
-    expect(app.transcript.snapshot()).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          kind: "user",
-          content: "Send this after login",
-        }),
-      ]),
-    );
+    expect(app.editor.getText()).toBe("Send this after login");
+    expect(
+      app.transcript
+        .snapshot()
+        .map((cell) => cell.content)
+        .join("\n"),
+    ).toContain("MiniMax sign-in is removed in this local fork");
     await app.stop();
   });
-
   it("runs /checkin immediately for a signed-in MiniMax account", async () => {
     const runtime = createRuntime();
     const app = createTuiApp({
@@ -2541,24 +2512,20 @@ describe("createTuiApp", () => {
     await app.stop();
   });
 
-  it("starts MiniMax login and resumes /checkin once after authentication", async () => {
+  it("shows the local login notice for an unsigned /checkin without logging in or checking in", async () => {
     const runtime = createRuntime();
-    let authenticated = false;
-    vi.mocked(runtime.getAccountStatus).mockImplementation(async () => ({
-      status: authenticated ? "ready" : "needs-login",
+    vi.mocked(runtime.getAccountStatus).mockResolvedValue({
+      status: "needs-login",
       authMode: "managed-login",
-      modelSource: "byok",
-      managedTokenPresent: authenticated,
+      modelSource: "token-plan",
+      managedTokenPresent: false,
       warnings: [],
-    }));
+    });
     const auth = {
-      login: vi.fn(async () => {
-        authenticated = true;
-        return {
-          state: "authenticated" as const,
-          message: "Signed in with MiniMax.",
-        };
-      }),
+      login: vi.fn(async () => ({
+        state: "authenticated" as const,
+        message: "Signed in with MiniMax.",
+      })),
       logout: vi.fn(async () => ({
         state: "signed-out" as const,
         message: "Signed out of MiniMax.",
@@ -2575,17 +2542,18 @@ describe("createTuiApp", () => {
     app.start();
     await app.ready;
     await app.submit("/checkin");
+
     expect(runtime.runDailyCheckin).not.toHaveBeenCalled();
-
-    app.interaction.current()?.handleInput("\r");
-
-    await vi.waitFor(() =>
-      expect(runtime.runDailyCheckin).toHaveBeenCalledOnce(),
-    );
-    expect(auth.login).toHaveBeenCalledWith(expect.any(Function), "cn");
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(app.interaction.current()).toBeUndefined();
+    expect(
+      app.transcript
+        .snapshot()
+        .map((cell) => cell.content)
+        .join("\n"),
+    ).toContain("MiniMax sign-in is removed in this local fork");
     await app.stop();
   });
-
   it("does not resume /checkin when the login picker is cancelled", async () => {
     const runtime = createRuntime();
     vi.mocked(runtime.getAccountStatus).mockResolvedValue({
@@ -2620,10 +2588,12 @@ describe("createTuiApp", () => {
     await app.stop();
   });
 
-  it("does not resume /checkin when browser login fails", async () => {
+  it("never attempts a browser login when an unsigned /checkin falls back to login", async () => {
     const runtime = createRuntime();
     vi.mocked(runtime.getAccountStatus).mockResolvedValue({
       status: "needs-login",
+      authMode: "managed-login",
+      modelSource: "token-plan",
       managedTokenPresent: false,
       warnings: [],
     });
@@ -2647,26 +2617,31 @@ describe("createTuiApp", () => {
     app.start();
     await app.ready;
     await app.submit("/checkin");
-    app.interaction.current()?.handleInput("\r");
 
-    await vi.waitFor(() => expect(auth.login).toHaveBeenCalledOnce());
+    expect(auth.login).not.toHaveBeenCalled();
     expect(runtime.runDailyCheckin).not.toHaveBeenCalled();
+    expect(
+      app.transcript
+        .snapshot()
+        .map((cell) => cell.content)
+        .join("\n"),
+    ).toContain("MiniMax sign-in is removed in this local fork");
     await app.stop();
   });
-
-  it("carries /checkin through a cross-region login restart", async () => {
+  it("does not restart or check in when /checkin falls back to the local login notice", async () => {
     const runtime = createRuntime();
     const requestRestart = vi.fn();
     vi.mocked(runtime.getAccountStatus).mockResolvedValue({
       status: "needs-login",
+      authMode: "managed-login",
+      modelSource: "token-plan",
       managedTokenPresent: false,
       warnings: [],
     });
     const auth = {
       login: vi.fn(async () => ({
         state: "authenticated" as const,
-        restartRequired: true,
-        message: "Signed in with MiniMax Global.",
+        message: "Signed in with MiniMax.",
       })),
       logout: vi.fn(async () => ({
         state: "signed-out" as const,
@@ -2685,17 +2660,19 @@ describe("createTuiApp", () => {
     app.start();
     await app.ready;
     await app.submit("/checkin");
-    app.interaction.current()?.handleInput("\u001b[B");
-    app.interaction.current()?.handleInput("\r");
 
-    await vi.waitFor(() =>
-      expect(requestRestart).toHaveBeenCalledWith("en", "/checkin"),
-    );
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(requestRestart).not.toHaveBeenCalled();
     expect(runtime.runDailyCheckin).not.toHaveBeenCalled();
-    await app.stopped;
+    expect(
+      app.transcript
+        .snapshot()
+        .map((cell) => cell.content)
+        .join("\n"),
+    ).toContain("MiniMax sign-in is removed in this local fork");
+    await app.stop();
   });
-
-  it("restarts after cross-region login while keeping the blocked submission", async () => {
+  it("keeps the blocked submission and does not restart when /login shows the local notice", async () => {
     const terminal = new FakeTerminal();
     const runtime = createRuntime();
     const requestRestart = vi.fn();
@@ -2710,8 +2687,7 @@ describe("createTuiApp", () => {
     const auth = {
       login: vi.fn(async () => ({
         state: "authenticated" as const,
-        restartRequired: true,
-        message: "Signed in with MiniMax Global.",
+        message: "Signed in with MiniMax.",
       })),
       logout: vi.fn(async () => ({
         state: "signed-out" as const,
@@ -2737,19 +2713,20 @@ describe("createTuiApp", () => {
     );
 
     await app.submit("/login");
-    app.interaction.current()?.handleInput("\u001b[B");
-    app.interaction.current()?.handleInput("\r");
 
-    await vi.waitFor(() => expect(auth.login).toHaveBeenCalledOnce());
-    expect(auth.login).toHaveBeenCalledWith(expect.any(Function), "en");
-    expect(runtime.sendMessage).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(requestRestart).toHaveBeenCalledOnce());
-    expect(requestRestart).toHaveBeenCalledWith("en");
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(requestRestart).not.toHaveBeenCalled();
     expect(notifyAuthContextChanged).not.toHaveBeenCalled();
-    await app.stopped;
+    expect(runtime.sendMessage).not.toHaveBeenCalled();
     expect(app.editor.getText()).toBe("Keep this through restart");
+    expect(
+      app.transcript
+        .snapshot()
+        .map((cell) => cell.content)
+        .join("\n"),
+    ).toContain("MiniMax sign-in is removed in this local fork");
+    await app.stop();
   });
-
   it("shows ready and runs an unauthenticated builtin BYOK Turn", async () => {
     const runtime = createRuntime();
     vi.mocked(runtime.getAccountStatus).mockResolvedValue({
@@ -5896,64 +5873,26 @@ describe("createTuiApp", () => {
     await app.stop();
   });
 
-  it("chooses the account region before routing login through the auth application", async () => {
+  it("shows the local login notice for /login without a region picker or external target", async () => {
     const runtime = createRuntime();
     const openedTargets: string[] = [];
-    const logoutUrl =
-      "https://agent.minimax.io/auth/logout?logout_redirect_uri=https%3A%2F%2Fagent.minimax.io";
-    let authenticated = false;
-    vi.mocked(runtime.getAccountStatus).mockImplementation(async () =>
-      authenticated
-        ? {
-            status: "ready",
-            defaultModel: "minimax/MiniMax-M2.7",
-            providerId: "minimax",
-            modelId: "MiniMax-M2.7",
-            authMode: "managed-login",
-            managedTokenPresent: true,
-            warnings: [],
-          }
-        : {
-            status: "needs-login",
-            authMode: "managed-login",
-            managedTokenPresent: false,
-            warnings: [],
-          },
-    );
-    const auth = {
-      login: vi.fn(
-        async (
-          onProgress?: (progress: McodeAuthProgress) => void,
-          _region?: "cn" | "en",
-        ) => {
-          authenticated = true;
-          onProgress?.({
-            state: "device-authorization",
-            userCode: "ABCD-EFGH",
-            verificationUri: "https://account.example.test/device",
-            expiresInSec: 300,
-          });
-          return {
-            state: "authenticated" as const,
-            message:
-              _region === "en"
-                ? "Signed in with MiniMax Global. Restart MCode to use this account region."
-                : "Signed in with MiniMax.",
-          };
-        },
-      ),
-      logout: vi.fn(async () => {
-        authenticated = false;
-        return {
-          state: "signed-out" as const,
-          message: "Signed out of MiniMax.",
-          logoutUrl,
-        };
-      }),
-    };
-    const notifyAuthContextChanged = vi.fn(async () => {
-      throw new Error("Hook lifecycle cleanup failed");
+    vi.mocked(runtime.getAccountStatus).mockResolvedValue({
+      status: "needs-login",
+      authMode: "managed-login",
+      modelSource: "token-plan",
+      managedTokenPresent: false,
+      warnings: [],
     });
+    const auth = {
+      login: vi.fn(async () => ({
+        state: "authenticated" as const,
+        message: "Signed in with MiniMax.",
+      })),
+      logout: vi.fn(async () => ({
+        state: "signed-out" as const,
+        message: "Signed out of MiniMax.",
+      })),
+    };
     const app = createTuiApp({
       runtime,
       auth,
@@ -5962,112 +5901,24 @@ describe("createTuiApp", () => {
       workspaceDir: "/workspace",
       openExternalTarget: async (target) => {
         openedTargets.push(target);
-        throw new Error("no desktop session");
       },
-      notifyAuthContextChanged,
     });
 
     app.start();
     await app.ready;
-    expect(app.tui.render(80).join("\n")).toContain("Sign in with /login");
     await app.submit("/login");
 
     expect(auth.login).not.toHaveBeenCalled();
-    expect(app.interaction.render(80).join("\n")).toContain("China (CN)");
-    expect(app.interaction.render(80).join("\n")).toContain("Global");
-    app.interaction.current()?.handleInput("\u001b[B");
-    app.interaction.current()?.handleInput("\r");
-    await vi.waitFor(() => expect(auth.login).toHaveBeenCalledOnce());
-    await vi.waitFor(() =>
-      expect(app.controller.snapshot().account?.managedTokenPresent).toBe(true),
-    );
-    expect(app.getSurface()).toBe("conversation");
-    expect(app.tui.render(80).join("\n")).not.toContain("Sign in with /login");
-    expect(app.tui.render(80).join("\n")).not.toContain("Login required");
-
-    await app.submit("/logout");
-    await vi.waitFor(() =>
-      expect(app.controller.snapshot().account?.managedTokenPresent).toBe(
-        false,
-      ),
-    );
-    expect(app.tui.render(80).join("\n")).toContain("Sign in with /login");
-
-    expect(auth.login).toHaveBeenCalledWith(expect.any(Function), "en");
-    expect(openedTargets).toEqual([
-      "https://account.example.test/device?client_surface=tui&download_source=mcode-internal",
-      logoutUrl,
-    ]);
-    await vi.waitFor(() =>
-      expect(app.transcript.snapshot()).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            kind: "warning",
-            content:
-              "Couldn't open the default browser. Open the authorization URL above manually.",
-          }),
-          expect.objectContaining({
-            kind: "warning",
-            content:
-              "Couldn't open the default browser. Open the sign-out URL above manually.",
-          }),
-        ]),
-      ),
-    );
-
-    expect(app.transcript.snapshot().slice(-6)).toMatchObject([
-      {
-        kind: "final-summary",
-        content:
-          "Complete MiniMax login in your browser:\nhttps://account.example.test/device?client_surface=tui&download_source=mcode-internal\nCode: ABCD-EFGH",
-      },
-      {
-        kind: "warning",
-        content:
-          "Couldn't open the default browser. Open the authorization URL above manually.",
-      },
-      {
-        kind: "final-summary",
-        content:
-          "Signed in with MiniMax Global. Restart MCode to use this account region.",
-      },
-      {
-        kind: "final-summary",
-        content: "Signed out of MiniMax.",
-      },
-      {
-        kind: "final-summary",
-        content: `Finish signing out in your browser:\n${logoutUrl}`,
-      },
-      {
-        kind: "warning",
-        content:
-          "Couldn't open the default browser. Open the sign-out URL above manually.",
-      },
-    ]);
-    expect(auth.login).toHaveBeenCalledOnce();
-    expect(auth.logout).toHaveBeenCalledOnce();
-    expect(notifyAuthContextChanged.mock.calls).toEqual([
-      ["authenticated"],
-      ["logged_out"],
-    ]);
+    expect(app.interaction.current()).toBeUndefined();
+    expect(openedTargets).toEqual([]);
     expect(
       app.transcript
         .snapshot()
         .map((cell) => cell.content)
         .join("\n"),
-    ).not.toContain("Sign-in wasn't completed");
-    expect(
-      app.transcript
-        .snapshot()
-        .map((cell) => cell.content)
-        .join("\n"),
-    ).not.toContain("Couldn't sign out");
-    expect(runtime.sendMessage).not.toHaveBeenCalled();
-
+    ).toContain("MiniMax sign-in is removed in this local fork");
     await app.stop();
   });
-
   it("clears Runtime auth context when the shared account is already signed out", async () => {
     const notifyAuthContextChanged = vi.fn(async () => undefined);
     const logoutUrl =
@@ -6107,41 +5958,26 @@ describe("createTuiApp", () => {
     await app.stop();
   });
 
-  it("refreshes Runtime auth context when login renews an existing account", async () => {
+  it("does not refresh Runtime auth context when /login shows the local notice", async () => {
     const runtime = createRuntime();
-    let authenticated = false;
-    vi.mocked(runtime.getAccountStatus).mockImplementation(async () =>
-      authenticated
-        ? {
-            status: "ready",
-            defaultModel: "minimax/MiniMax-M2.7",
-            providerId: "minimax",
-            modelId: "MiniMax-M2.7",
-            authMode: "managed-login",
-            managedTokenPresent: true,
-            warnings: [],
-          }
-        : {
-            status: "needs-login",
-            authMode: "managed-login",
-            managedTokenPresent: false,
-            warnings: [],
-          },
-    );
-    const notifyAuthContextChanged = vi.fn(async () => undefined);
+    vi.mocked(runtime.getAccountStatus).mockResolvedValue({
+      status: "needs-login",
+      authMode: "managed-login",
+      modelSource: "token-plan",
+      managedTokenPresent: false,
+      warnings: [],
+    });
     const auth = {
-      login: vi.fn(async () => {
-        authenticated = true;
-        return {
-          state: "already-authenticated" as const,
-          message: "Already signed in with MiniMax.",
-        };
-      }),
+      login: vi.fn(async () => ({
+        state: "authenticated" as const,
+        message: "Signed in with MiniMax.",
+      })),
       logout: vi.fn(async () => ({
         state: "signed-out" as const,
         message: "Signed out of MiniMax.",
       })),
     };
+    const notifyAuthContextChanged = vi.fn(async () => undefined);
     const app = createTuiApp({
       runtime,
       auth,
@@ -6153,23 +5989,18 @@ describe("createTuiApp", () => {
 
     app.start();
     await app.ready;
-    expect(app.tui.render(80).join("\n")).toContain("Sign in with /login");
     await app.submit("/login");
-    app.interaction.current()?.handleInput("\u001b[B");
-    app.interaction.current()?.handleInput("\r");
 
-    await vi.waitFor(() => expect(auth.login).toHaveBeenCalledOnce());
-    expect(notifyAuthContextChanged).toHaveBeenCalledOnce();
-    expect(notifyAuthContextChanged).toHaveBeenCalledWith("authenticated");
-    await vi.waitFor(() =>
-      expect(app.controller.snapshot().account?.managedTokenPresent).toBe(true),
-    );
-    expect(app.getSurface()).toBe("conversation");
-    expect(app.tui.render(80).join("\n")).not.toContain("Sign in with /login");
-    expect(app.tui.render(80).join("\n")).not.toContain("Login required");
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(notifyAuthContextChanged).not.toHaveBeenCalled();
+    expect(
+      app.transcript
+        .snapshot()
+        .map((cell) => cell.content)
+        .join("\n"),
+    ).toContain("MiniMax sign-in is removed in this local fork");
     await app.stop();
   });
-
   it("exits immediately through /quit without aborting the shared Runtime turn", async () => {
     const terminal = new FakeTerminal();
     const runtime = createRuntime();
