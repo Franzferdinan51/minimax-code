@@ -18,6 +18,7 @@ import {
   type TuiInteractiveLaunchRequest,
 } from './contract.js';
 import type { McodeProviderCliRequest } from './provider-command.js';
+import type { McodeDecisionCliRequest } from './decision-command.js';
 import type { McodeMcpCliRequest, McodeMcpPluginSelector } from './mcp-command.js';
 import {
   isModelProviderApiFormat,
@@ -65,6 +66,7 @@ export interface CreateTuiProgramOptions {
   runLogout: (region?: MavisRegion) => Promise<void>;
   runUpdate: () => Promise<void>;
   runProvider?: (request: McodeProviderCliRequest, lane?: string) => Promise<void>;
+  runDecision?: (request: McodeDecisionCliRequest) => Promise<void>;
   runPlugin?: (request: McodePluginCliRequest, lane?: string) => Promise<void>;
   runTelemetry?: (action: McodeTelemetryCliAction) => Promise<void>;
   runMcp?: (request: McodeMcpCliRequest, lane?: string) => Promise<void>;
@@ -88,6 +90,8 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
     activeLane
       ? requireProviderRunner(options)(request, activeLane)
       : requireProviderRunner(options)(request);
+  const runDecision = (request: McodeDecisionCliRequest) =>
+    requireDecisionRunner(options)(request);
   const runPlugin = (request: McodePluginCliRequest) =>
     activeLane
       ? requirePluginRunner(options)(request, activeLane)
@@ -240,6 +244,44 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
     .description('Show a representative decoded request without sending it')
     .allowExcessArguments(false)
     .action(() => requireTelemetryRunner(options)('preview'));
+
+
+  const decision = program
+    .command('decision')
+    .description(
+      'Configure the decision layer (a decision model rates each task and sets the turn reasoning effort)',
+    );
+
+  decision
+    .command('status')
+    .description('Show the decision layer switch, model and timeout')
+    .allowExcessArguments(false)
+    .action(() => runDecision({ action: 'status' }));
+
+  decision
+    .command('on')
+    .description('Turn the decision layer on')
+    .allowExcessArguments(false)
+    .action(() => runDecision({ action: 'on' }));
+
+  decision
+    .command('off')
+    .description('Turn the decision layer off (no decision-model calls are made)')
+    .allowExcessArguments(false)
+    .action(() => runDecision({ action: 'off' }));
+
+  decision
+    .command('models')
+    .description('List the decision models in the configured providers catalogs')
+    .allowExcessArguments(false)
+    .action(() => runDecision({ action: 'models' }));
+
+  decision
+    .command('model')
+    .description('Show or set the decision model (a model key, or "auto")')
+    .argument('[model]', 'model key such as custom_provider:lmstudio/d1-2b, or "auto"')
+    .allowExcessArguments(false)
+    .action((model?: string) => runDecision({ action: 'model', ...(model ? { model } : {}) }));
 
   const provider = program
     .command('provider')
@@ -601,6 +643,11 @@ function requireAcpRunner(options: CreateTuiProgramOptions) {
 function requireTelemetryRunner(options: CreateTuiProgramOptions) {
   if (!options.runTelemetry) throw new Error('Telemetry inspection is unavailable.');
   return options.runTelemetry;
+}
+
+function requireDecisionRunner(options: CreateTuiProgramOptions) {
+  if (!options.runDecision) throw new Error('Decision layer settings are unavailable.');
+  return options.runDecision;
 }
 
 function parsePositiveSafeInteger(value: string): number {

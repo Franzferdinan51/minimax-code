@@ -6,6 +6,7 @@ import yaml from 'js-yaml';
 import lockfile from 'proper-lockfile';
 
 import { isAdvisorContextWindow, isModelKey, type DefaultAdvisorConfig } from './advisor-config.js';
+import { isDecisionTimeoutMs, type DecisionLayerConfig } from './decision-config.js';
 import { getConfig, getConfigPath, resetConfig, type Config } from './config.js';
 import { minimaxApiModels } from './byok-config.js';
 import { serializeConfigPreservingComments } from './comment-preserving-config-write.js';
@@ -310,6 +311,40 @@ export async function updateLocalAdvisorSelection(
       ...(effort === undefined ? {} : { thinking: { effort } }),
       ...(input.contextWindow === undefined ? {} : { contextWindow: input.contextWindow }),
     };
+    return { write: true, value: undefined };
+  }).then(({ config }) => ({ config }));
+}
+
+/**
+ * Atomically replace the decision-layer settings (the switch, the decision
+ * model, the timeout) inside the `decisionLayer` section, leaving the rest
+ * of the section and file untouched. An absent field leaves the stored
+ * value; an empty-string `model` clears the selection back to auto. The
+ * model is a role, never a name: any well-formed model key is writable
+ * here, and the runtime verifies the catalog's decision tag before it ever
+ * calls the model.
+ */
+export async function updateLocalDecisionLayer(
+  input: DecisionLayerConfig,
+): Promise<{ readonly config: Config }> {
+  if (input.enabled !== undefined && typeof input.enabled !== 'boolean')
+    throw new LocalModelProviderConfigValidationError('Invalid decision layer switch');
+  const model = input.model?.trim();
+  if (model !== undefined && model !== '' && !isModelKey(model))
+    throw new LocalModelProviderConfigValidationError('Invalid decision model');
+  if (input.timeoutMs !== undefined && !isDecisionTimeoutMs(input.timeoutMs))
+    throw new LocalModelProviderConfigValidationError('Invalid decision timeout');
+  return withLockedConfig(async (raw) => {
+    const current = raw.decisionLayer;
+    const decisionLayer: Record<string, unknown> =
+      current !== null && typeof current === 'object' && !Array.isArray(current)
+        ? { ...(current as Record<string, unknown>) }
+        : {};
+    if (input.enabled !== undefined) decisionLayer.enabled = input.enabled;
+    if (model === '') delete decisionLayer.model;
+    else if (model !== undefined) decisionLayer.model = model;
+    if (input.timeoutMs !== undefined) decisionLayer.timeoutMs = input.timeoutMs;
+    raw.decisionLayer = decisionLayer;
     return { write: true, value: undefined };
   }).then(({ config }) => ({ config }));
 }

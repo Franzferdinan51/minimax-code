@@ -138,6 +138,17 @@ export interface LocalRuntimeConfig {
     readonly mode?: 'tool' | 'proactive';
     readonly reviewEverySteps?: number;
   };
+  /**
+   * Decision layer (local fork): when enabled, a decision-typed catalog
+   * model rates each task and the verdict sets the turn's reasoning effort.
+   * The model is a model key; membership in the decision role is the
+   * catalog's `decision` type tag, never a name.
+   */
+  decisionLayer?: {
+    readonly enabled?: boolean;
+    readonly model?: string;
+    readonly timeoutMs?: number;
+  };
   permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions' | 'auto' | 'off';
   dataDir: string;
   beta?: LocalBetaConfig;

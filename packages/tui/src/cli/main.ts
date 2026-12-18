@@ -16,6 +16,7 @@ import { isMcodeInternalFeatureReleased } from '../auth/environment.js';
 import { consumeLoginRestartHandoff } from '../tui/login-restart-handoff.js';
 import type { SystemPromptOverrides } from './system-prompt-options.js';
 import type { McodeTelemetryCliAction } from './telemetry-command.js';
+import type { McodeDecisionCliRequest } from './decision-command.js';
 
 const OUTPUT_DRAIN_TIMEOUT_MS = 250;
 const MINIMAX_CODE_PROCESS_TITLE = 'minimax-code';
@@ -88,6 +89,7 @@ export interface RunTuiCliDependencies {
     version: string,
     lane?: string,
   ) => Promise<string>;
+  readonly runDecision?: (request: McodeDecisionCliRequest) => Promise<string>;
   readonly configureNetworkProxy?: typeof configureTuiNetworkProxy;
   readonly allowStartupEnvironmentSelection?: boolean;
   readonly exposeBunny?: boolean;
@@ -209,6 +211,11 @@ export async function runTuiCli(dependencies: RunTuiCliDependencies = {}): Promi
       runMcp: async (request, lane) => {
         const runMcp = dependencies.runMcp ?? defaultRunMcp;
         processRef.stdout.write(`${await runMcp(request, MINIMAX_CODE_VERSION, lane)}\n`);
+        completedCommandExitMode = 'natural';
+      },
+      runDecision: async (request) => {
+        const runDecision = dependencies.runDecision ?? defaultRunDecision;
+        processRef.stdout.write(`${await runDecision(request)}\n`);
         completedCommandExitMode = 'natural';
       },
     }).parseAsync(processRef.argv, { from: 'node' });
@@ -381,4 +388,9 @@ async function defaultRunMcp(
 ): Promise<string> {
   const { runMcodeMcpCommand } = await import('./mcp-command.js');
   return runMcodeMcpCommand({ request, version, lane });
+}
+
+async function defaultRunDecision(request: McodeDecisionCliRequest): Promise<string> {
+  const { runMcodeDecisionCommand } = await import('./decision-command.js');
+  return runMcodeDecisionCommand(request);
 }

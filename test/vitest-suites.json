@@ -6,6 +6,7 @@
     ],
     "capability": [
       "packages/local-runtime-v2/test/integration/compaction-openai-transport.integration.test.ts",
+      "packages/local-runtime-v2/test/unit/agent/decision-layer.test.ts",
       "packages/local-runtime/test/unit/seed-builtin-shared-dir.test.ts",
       "packages/local-runtime/test/unit/skill-directory-symlinks.test.ts",
       "packages/agent-core/test/unit/bash-subprocess-env.test.ts",
@@ -21,6 +22,7 @@
       "packages/tui/test/unit/tui-assistant-content.test.ts",
       "packages/tui/test/unit/auth-session.test.ts",
       "packages/tui/test/unit/cli-auth-command.test.ts",
+      "packages/tui/test/unit/cli-decision-command.test.ts",
       "packages/tui/test/unit/local-auth-core.test.ts",
       "packages/tui/test/unit/network-proxy.test.ts",
       "packages/tui/test/unit/network-proxy-socks5.test.ts",
@@ -304,6 +306,7 @@
       "packages/config/test/ptc-default-config.test.ts",
       "packages/config/test/storage-retention-config.test.ts",
       "packages/config/test/web-search-config.test.ts",
+      "packages/config/test/decision-config.test.ts",
       "packages/config/test/mcode-tools-offline.test.ts",
       "packages/mcode-tools-host/test/unit/launcher-isolation.test.ts",
       "packages/oauth-core/test/unit/auth-entry-permission.test.ts",

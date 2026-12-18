@@ -48,6 +48,15 @@ export {
   type DefaultAdvisorConfig,
 } from './advisor-config.js';
 export {
+  DECISION_LAYER_DEFAULT_TIMEOUT_MS,
+  isDecisionTimeoutMs,
+  parseDecisionConfigFields,
+  resolveDecisionLayerEnabled,
+  resolveDecisionTimeoutMs,
+  type DecisionConfigFields,
+  type DecisionLayerConfig,
+} from './decision-config.js';
+export {
   isAdvisorReleasedInConfig,
   resolveAdvisorSwitch,
   withEffectiveAdvisor,
@@ -215,6 +224,7 @@ export {
   removeLocalProviderConfig,
   replaceLocalManagedMinimaxProvider,
   updateLocalAdvisorSelection,
+  updateLocalDecisionLayer,
   updateLocalByokConfig,
   LocalModelProviderConfigValidationError,
   updateLocalCompactionModel,

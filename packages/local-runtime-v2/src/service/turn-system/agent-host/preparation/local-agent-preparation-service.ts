@@ -1,5 +1,9 @@
 import { messagesHaveSkillAvailabilityNotice } from '@mavis/agent-tools';
-import { resolveAdvisorReviewEverySteps } from '@mavis/config';
+import {
+  resolveAdvisorReviewEverySteps,
+  resolveDecisionLayerEnabled,
+  resolveDecisionTimeoutMs,
+} from '@mavis/config';
 import type { IAgentConfig } from '@mavis/protocol';
 
 import {
@@ -37,6 +41,11 @@ import {
   type SessionModelPinRequest,
   type SessionModelRepairCapability,
 } from './session-model-selection.js';
+import {
+  appendDecisionRecord,
+  requestRouteDecision,
+  selectDecisionModel,
+} from './decision-layer.js';
 
 export interface LocalAgentPreparationServiceOptions {
   readonly configBuilder: LocalAgentConfigBuilder;
@@ -107,7 +116,9 @@ export class LocalAgentPreparationService
   }
 
   async prepare(input: LocalTurnPreparationInput): Promise<LocalTurnPreparation> {
-    const model = toModelOverride(input.request.input.model);
+    const requestedModel = toModelOverride(input.request.input.model);
+    const guidedModel = await this.decisionGuidedModel(input, requestedModel);
+    const model = guidedModel ?? requestedModel;
     return this.prepareResolved({
       session: input.session,
       agent: input.agent,
@@ -171,6 +182,76 @@ export class LocalAgentPreparationService
       throw new Error('LocalAgentPreparationService: the model was not prepared by this service');
     }
     return credential;
+  }
+
+/**
+   * The decision layer's per-Turn guidance (local-fork port of grok-local's
+   * SystemOne decision layer): when the layer is on, a decision model rates
+   * the task and the verdict comes back as a thinking-effort override for
+   * this Turn, applied through the same per-request channel a client's own
+   * effort selection uses. An explicit effort on the request always wins —
+   * the user's own choice is never overridden. A disabled layer is fully
+   * inert (not even a catalog read), and every failure is fail-open: this
+   * method never throws and never holds a Turn past the decision timeout.
+   */
+  private async decisionGuidedModel(
+    input: LocalTurnPreparationInput,
+    model: LocalAgentModelOverride | undefined,
+  ): Promise<LocalAgentModelOverride | undefined> {
+    try {
+      if (input.request.executionMode === 'continuation') return undefined;
+      const config = this.options.configBuilder.readRuntimeConfig();
+      if (!resolveDecisionLayerEnabled(config)) return undefined;
+      const taskText = input.request.input.text?.trim();
+      if (!taskText) return undefined;
+      const base = {
+        ts: new Date().toISOString(),
+        sessionId: input.session.sessionId,
+        turnId: input.turnId,
+      } as const;
+      if (model?.thinking?.effort !== undefined) {
+        appendDecisionRecord(config.dataDir, {
+          ...base,
+          kind: 'skipped',
+          reason: 'explicit-effort',
+        });
+        return undefined;
+      }
+      const selection = await selectDecisionModel(config);
+      if ('error' in selection) {
+        appendDecisionRecord(config.dataDir, {
+          ...base,
+          kind: 'skipped',
+          reason: selection.error,
+        });
+        return undefined;
+      }
+      const verdict = await requestRouteDecision(
+        selection.target,
+        taskText,
+        resolveDecisionTimeoutMs(config),
+      );
+      if (!verdict) {
+        appendDecisionRecord(config.dataDir, {
+          ...base,
+          kind: 'fail-open',
+          model: selection.target.modelId,
+          reason: 'no-verdict',
+        });
+        return undefined;
+      }
+      appendDecisionRecord(config.dataDir, {
+        ...base,
+        kind: 'decision',
+        model: selection.target.modelId,
+        tier: verdict.tier,
+        effort: verdict.effort,
+        confidence: verdict.confidence,
+      });
+      return { ...model, thinking: { effort: verdict.effort } };
+    } catch {
+      return undefined;
+    }
   }
 
   private async prepareResolved(input: {
