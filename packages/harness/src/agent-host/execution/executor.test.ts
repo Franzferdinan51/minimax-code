@@ -1836,6 +1836,7 @@ describe('LocalRuntimeTurnExecutor', () => {
       expect.any(Function),
       expect.any(Function),
       expect.any(Function),
+      expect.any(Function),
     ]);
     // Tool Search's and the skill catalog window's response hooks come first.
     expect(captured?.hooks?.afterLlmCallHook).toEqual([
@@ -5166,10 +5167,10 @@ describe('LocalRuntimeTurnExecutor execution budget reminders', () => {
     async ({ durationMs, steps }) => {
       let nowMs = 1_000;
       const executorOptions = options(async (runInput) => {
-        // The budget reminder is registered immediately before the background
-        // cadence reminder, and the Tool Search context's initial hook is last,
-        // so it is the third-to-last host hook.
-        const hook = runInput.hooks?.beforeLlmCallHook?.at(-3);
+        // The budget reminder is registered immediately before the context
+        // meter and the background cadence reminder, and the Tool Search
+        // context's initial hook is last, so it is the fourth-to-last host hook.
+        const hook = runInput.hooks?.beforeLlmCallHook?.at(-4);
         // PiTurnRunner commits every appended marker before the next request.
         let messages: PiBeforeLlmCallHookInput['messages'] = [
           { role: 'user', content: 'hello', timestamp: 1 },
@@ -5237,7 +5238,7 @@ describe('LocalRuntimeTurnExecutor execution budget reminders', () => {
         model: runInput.llm.model,
         thinkingLevel: 'off' as const,
       };
-      const initial = await runInput.hooks!.beforeLlmCallHook!.at(-3)!(input);
+      const initial = await runInput.hooks!.beforeLlmCallHook!.at(-4)!(input);
       if (initial?.type !== 'appendMessage') throw new Error('Expected initial reminder');
       // PiTurnRunner commits the marker before the request and later samples.
       const committed = [...messages, initial.message];
@@ -5258,10 +5259,10 @@ describe('LocalRuntimeTurnExecutor execution budget reminders', () => {
       );
       // 99 seconds later no threshold is crossed, so no tokens are spent.
       nowMs = 100_000;
-      expect(await runInput.hooks!.beforeLlmCallHook!.at(-3)!(next)).toBeUndefined();
+      expect(await runInput.hooks!.beforeLlmCallHook!.at(-4)!(next)).toBeUndefined();
       expect(logger.info).toHaveBeenCalledOnce();
       nowMs = 301_000;
-      const threshold = await runInput.hooks!.beforeLlmCallHook!.at(-3)!(next);
+      const threshold = await runInput.hooks!.beforeLlmCallHook!.at(-4)!(next);
       if (threshold?.type !== 'appendMessage') throw new Error('Expected time context');
       expect(threshold.message).toMatchObject({
         content: expect.stringContaining('about 5 minutes of 10 minutes total.'),
@@ -5921,6 +5922,7 @@ describe('LocalRuntimeTurnExecutor beforeLlmCall compaction hooks', () => {
       // Tool Search context, iteration phase.
       expect.any(Function),
       // Skill catalog window context, right after Tool Search's iteration hook.
+      expect.any(Function),
       expect.any(Function),
       expect.any(Function),
       afterCompactionHook,
@@ -7190,8 +7192,9 @@ describe('LocalRuntimeTurnExecutor memory summary placement', () => {
   });
 
   it("keeps an ordinary Turn's reminders in their baseline content and order", async () => {
-    // Baseline: the Memory summary, the execution budget and the background
-    // cadence, then the main-request hooks and the generic reminders; nothing
+    // Baseline: the Memory summary, the execution budget, the context meter
+    // and the background cadence, then the main-request hooks and the generic
+    // reminders; nothing
     // request-only when no extension contributed it. The Tool Search context
     // hook is registered twice: its iteration phase ahead of the reminders and
     // its initial phase after every other hook. The skill catalog window's
@@ -7229,6 +7232,9 @@ describe('LocalRuntimeTurnExecutor memory summary placement', () => {
       // Skill catalog window context.
       expect.any(Function),
       memoryHook,
+      // Execution budget reminder.
+      expect.any(Function),
+      // Context meter (phase 5 grok-local port).
       expect.any(Function),
       backgroundHook,
       mainRequestHook,

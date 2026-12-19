@@ -3,6 +3,7 @@ import type {
   PiTurnRunnerLogger,
   RunTurnInput,
 } from '@mavis/agent-core/pi-turn-runner';
+import { createContextMeterReminder } from '../../runner/reminder/context-meter-reminder.js';
 import { createExecutionBudgetReminder } from '../../runner/reminder/execution-budget-reminder.js';
 import type {
   BackgroundCadenceReminder,
@@ -72,11 +73,20 @@ export async function prepareTurnReminders(
     options.canAppendExecutionBudgetReminder,
     options.logger,
   );
+  // The context meter reuses the budget reminder's admission: both are small
+  // hidden markers that must fit the final request, and the meter's factory
+  // is per-Turn like the budget reminder's, which is what makes it fire once
+  // per Turn (with the last Turn's usage) instead of once per LLM call.
+  const contextMeterReminder = createContextMeterReminder(
+    options.canAppendExecutionBudgetReminder,
+    options.logger,
+  );
   return {
     beforeUserMessages: [...context.beforeUserMessages, ...(background?.beforeUserMessages ?? [])],
     hooks: [
       ...context.hooks,
       ...(budgetReminder ? [budgetReminder] : []),
+      contextMeterReminder,
       ...(background ? [background.hook] : []),
     ],
   };
