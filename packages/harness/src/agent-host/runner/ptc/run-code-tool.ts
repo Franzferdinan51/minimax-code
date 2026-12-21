@@ -63,6 +63,7 @@ import {
   buildOuterText,
   consoleBlock,
   guestFailureHint,
+  noEffectCompletionError,
   type OuterPrimary,
   type ReturnValueTruncation,
   withReturnSpill,
@@ -1097,8 +1098,12 @@ async function runCodeToolResult(
         : {}),
     },
     // A shortened return value is not an error: the program completed and the
-    // note says how much is shown. Only an undeliverable host prefix is.
-    ...(result.status === 'completed' && !result.incomplete && !outer.incomplete
+    // note says how much is shown. An undeliverable host prefix is, and so is
+    // a program that completed without doing anything (PTC_NO_EFFECT).
+    ...(result.status === 'completed' &&
+    !result.incomplete &&
+    !outer.incomplete &&
+    !primary.error
       ? {}
       : { isError: true }),
   };
@@ -1122,14 +1127,25 @@ function primaryResult(
     };
   const body = result.valueJson ?? NO_RETURN_VALUE;
   const truncatable = result.valueJson !== undefined;
-  return result.incomplete
-    ? {
-        header:
-          '<ptc_error code="PTC_INCOMPLETE">run_code returned before every child call settled. Do not assume incomplete child operations succeeded.</ptc_error>',
-        body,
-        truncatable,
-      }
-    : { body, truncatable };
+  if (result.incomplete)
+    return {
+      header:
+        '<ptc_error code="PTC_INCOMPLETE">run_code returned before every child call settled. Do not assume incomplete child operations succeeded.</ptc_error>',
+      body,
+      truncatable,
+    };
+  // A program that completed without doing anything gets its real error
+  // text, not the bare "No return value." it used to share with programs
+  // that worked and simply returned nothing.
+  const noEffect = noEffectCompletionError({
+    hasReturnValue: result.valueJson !== undefined,
+    childCalls: result.childCalls.length,
+    consoleBytes: result.console?.bytes ?? 0,
+    storeWriteKeys: result.storeWrites?.keys.length ?? 0,
+    storeLoads: result.storeLoads ?? 0,
+    mediaCount: result.media.length,
+  });
+  return noEffect ? { body: noEffect, truncatable: false, error: true } : { body, truncatable };
 }
 
 /**

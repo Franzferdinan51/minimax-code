@@ -25,6 +25,8 @@ export interface OuterPrimary {
   readonly body: string;
   /** Only a completed program's JSON return value may be shortened. */
   readonly truncatable: boolean;
+  /** The body is a host error, so the tool result is marked as an error. */
+  readonly error?: boolean;
 }
 
 /** Console output is guest text, so it never becomes host_forced_content. */
@@ -205,6 +207,46 @@ export function hyphenatedToolNameHint(
   if (used.length === 0) return undefined;
   const shown = used.slice(0, 3);
   return `A tool name containing "-" needs bracket access: JavaScript reads tools.${shown[0]} as a subtraction. Write ${shown.map((name) => `tools["${name}"]`).join(', ')} instead.`;
+}
+
+/** What a completed program observably did, for noEffectCompletionError. */
+export interface PtcCompletionActivity {
+  readonly hasReturnValue: boolean;
+  readonly childCalls: number;
+  readonly consoleBytes: number;
+  readonly storeWriteKeys: number;
+  readonly storeLoads: number;
+  readonly mediaCount: number;
+}
+
+/**
+ * The error for a program that completed without doing anything, or
+ * undefined when the program did anything observable.
+ *
+ * A bare function expression is the recurring cause: the model writes
+ * `async () => { ... }` or `async function main() { ... }` as the whole
+ * program, the guest runs the code as an async function body, the function
+ * is never called, and the program completes with no calls, no output and
+ * no return. That used to surface as a bare "No return value." — the same
+ * text as a program that worked and simply returned nothing — so the model
+ * got no signal and repeated the shape turn after turn (field report, 2026-12-21:
+ * eleven programs over fifteen minutes). A program that called a tool,
+ * printed, stored or loaded state, delivered media, or returned any value
+ * did something the model can see and is not flagged.
+ */
+export function noEffectCompletionError(
+  activity: PtcCompletionActivity,
+): string | undefined {
+  if (
+    activity.hasReturnValue ||
+    activity.childCalls > 0 ||
+    activity.consoleBytes > 0 ||
+    activity.storeWriteKeys > 0 ||
+    activity.storeLoads > 0 ||
+    activity.mediaCount > 0
+  )
+    return undefined;
+  return '<ptc_error code="PTC_NO_EFFECT">run_code finished without doing anything: it called no tools, printed no output, stored or loaded nothing, and returned no value, so there is no result to show. The usual cause is wrapping the code in a function (for example starting with "async () => {" or "async function main()"): run_code executes your code directly as an async function body and never calls a function defined inside it. Write top-level statements instead, e.g. const r = await tools.bash({ command: "..." }); return { output: r.output };</ptc_error>';
 }
 
 /** The hint for a program that failed inside the guest, or undefined. */

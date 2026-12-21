@@ -128,6 +128,7 @@
       "packages/harness/src/agent-host/execution/executor.test.ts",
       "packages/harness/src/agent-host/runner/reminder/session-identity-reminder.test.ts",
       "packages/harness/src/agent-host/runner/reminder/context-meter-reminder.test.ts",
+      "packages/harness/src/agent-host/runner/ptc/outer-result-text.test.ts",
       "packages/local-runtime-v2/src/services.test.ts",
       "packages/local-runtime-v2/src/application/session/session-title-policy.test.ts",
       "packages/local-runtime-v2/test/unit/agent/builtin/catalog.test.ts",
