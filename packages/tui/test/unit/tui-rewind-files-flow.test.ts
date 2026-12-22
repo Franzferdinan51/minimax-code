@@ -20,7 +20,10 @@ type PushedScreen = TuiFeatureScreen & {
   render(width: number): string[];
 };
 
-function createHarness(pinnedScope?: TuiRewindScope) {
+function createHarness(
+  pinnedScope?: TuiRewindScope,
+  revertedTurnIds: string[] = ['turn-rewind-1'],
+) {
   const listSessionInputSummaries = vi.fn(async () => [SUMMARY]);
   const getSessionRewindPreview = vi.fn(async () => ({
     turns: [
@@ -32,8 +35,9 @@ function createHarness(pinnedScope?: TuiRewindScope) {
   }));
   const rewindSession = vi.fn(async () => ({
     rewound: false,
-    turnDiffRewind: { status: 'rewound', revertedTurnIds: ['turn-rewind-1'] },
+    turnDiffRewind: { status: 'rewound', revertedTurnIds },
   }));
+  const append = vi.fn();
   const pushedScreens: PushedScreen[] = [];
   const surfaceHost = {
     pushFeature: vi.fn(({ screen }: { screen: PushedScreen }) => {
@@ -63,7 +67,7 @@ function createHarness(pinnedScope?: TuiRewindScope) {
     surfaceHost: surfaceHost as never,
     editor: { setText: vi.fn() } as never,
     setHint: vi.fn(),
-    append: vi.fn(),
+    append,
     setEditTranscriptBoundary: vi.fn(),
     onChanged: vi.fn(),
     hasLiveRun: () => false,
@@ -74,7 +78,7 @@ function createHarness(pinnedScope?: TuiRewindScope) {
       },
     },
   });
-  return { flow, getSessionRewindPreview, rewindSession, pushedScreens, scopeWrites };
+  return { flow, getSessionRewindPreview, rewindSession, pushedScreens, scopeWrites, append };
 }
 
 /** Drives startRewind through the history picker and the file preview. */
@@ -139,6 +143,38 @@ describe('TuiSessionMutationFlow files-only rewind', () => {
       ),
     );
     await vi.waitFor(() => expect(harness.scopeWrites).toEqual(['files']));
+  });
+
+  it('reports a partial restore plainly when no turn was fully reverted', async () => {
+    // The diff receipt lists only fully reverted turns: a file skipped at
+    // apply time (changed since the preview) leaves the list empty even
+    // though other files were restored. That is the disclosed skip case,
+    // not the generic did-not-complete-safely alarm.
+    const harness = createHarness(undefined, []);
+    await driveToScopePicker(harness);
+    await vi.waitFor(() => expect(harness.pushedScreens).toHaveLength(3));
+    const scopePicker = harness.pushedScreens[2];
+    scopePicker?.handleInput('\u001b[B');
+    scopePicker?.handleInput('\u001b[B');
+    scopePicker?.handleInput('\r');
+    await vi.waitFor(() => expect(harness.pushedScreens).toHaveLength(4));
+    harness.pushedScreens[3]?.handleInput('\r');
+
+    await vi.waitFor(() =>
+      expect(harness.rewindSession).toHaveBeenCalledWith(
+        expect.objectContaining({ keepConversation: true }),
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(harness.append).toHaveBeenCalledWith(
+        expect.stringContaining('Some file changes could not be restored'),
+        'warning',
+      ),
+    );
+    expect(harness.append).not.toHaveBeenCalledWith(
+      expect.stringContaining('did not complete safely'),
+      expect.anything(),
+    );
   });
 
   it('skips the scope picker entirely when a scope is pinned', async () => {

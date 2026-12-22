@@ -1838,6 +1838,21 @@ function classifyRewindOutcome(
       kind: 'warning',
     };
   }
+  if (
+    scope === 'files' &&
+    outcome.status === 'rewound' &&
+    (outcome.revertedTurnIds?.length ?? 0) === 0
+  ) {
+    // The diff receipt only lists fully reverted turns, so an empty list
+    // here means at least one approved file was skipped at apply time (or
+    // nothing could be restored). The confirmation already disclosed the
+    // ready/skipped split for this scope; report the partial restore
+    // plainly instead of the generic did-not-complete-safely alarm.
+    return {
+      message: sessionMutationTemplate('sessionMutation.outcome.filesPartial', { error: '' }),
+      kind: 'warning',
+    };
+  }
   if (outcome.status === 'rewound' && (outcome.revertedTurnIds?.length ?? 0) > 0) {
     return undefined;
   }
