@@ -47,6 +47,7 @@ import { parseWorktreeConfig, type WorktreeConfig } from "./worktree-config.js";
 import { parseExplicitEnabled, type NextStepBoxConfig } from "./prompt-suggestion-config.js";
 import { parseAdvisorConfigFields, type AdvisorConfigFields } from "./advisor-config.js";
 import { parseDecisionConfigFields, type DecisionConfigFields } from "./decision-config.js";
+import { parseRewindConfigFields, type RewindConfigFields } from "./rewind-config.js";
 import { parsePluginRecommendationConfig } from "./plugin-recommendation-config.js";
 import { parseMcpToolSearchConfig, type McpToolSearchConfig } from "./mcp-tool-search-config.js";
 import { parseStorageRetentionConfig, type StorageRetentionConfig } from "./storage-retention-config.js";
@@ -1040,7 +1041,12 @@ export interface WebSearchConfig {
   braveApiKey?: string;
 }
 
-export interface Config extends WorktreeConfig, PtcConfigFields, AdvisorConfigFields, DecisionConfigFields {
+export interface Config
+  extends WorktreeConfig,
+    PtcConfigFields,
+    AdvisorConfigFields,
+    DecisionConfigFields,
+    RewindConfigFields {
   logLevel: string;
   devPort: number;
   provider: ModelsConfig;
@@ -2143,6 +2149,7 @@ export function resolveConfigFromRaw(
         : undefined,
     ...section(["advisor", "defaultAdvisor"], (source) => parseAdvisorConfigFields(source)),
     ...section(["decisionLayer"], (source) => parseDecisionConfigFields(source)),
+    ...section(["rewind"], (source) => parseRewindConfigFields(source)),
     minimax_api: section("minimax_api", (source) => parseMinimaxApiConfig(source.minimax_api)),
     minimaxModelContextLimits,
     custom_provider: section("custom_provider", (source) =>

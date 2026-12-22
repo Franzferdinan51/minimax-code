@@ -17,6 +17,7 @@ import { consumeLoginRestartHandoff } from '../tui/login-restart-handoff.js';
 import type { SystemPromptOverrides } from './system-prompt-options.js';
 import type { McodeTelemetryCliAction } from './telemetry-command.js';
 import type { McodeDecisionCliRequest } from './decision-command.js';
+import type { McodeRewindScopeCliRequest } from './rewind-scope-command.js';
 
 const OUTPUT_DRAIN_TIMEOUT_MS = 250;
 const MINIMAX_CODE_PROCESS_TITLE = 'minimax-code';
@@ -90,6 +91,7 @@ export interface RunTuiCliDependencies {
     lane?: string,
   ) => Promise<string>;
   readonly runDecision?: (request: McodeDecisionCliRequest) => Promise<string>;
+  readonly runRewindScope?: (request: McodeRewindScopeCliRequest) => Promise<string>;
   readonly configureNetworkProxy?: typeof configureTuiNetworkProxy;
   readonly allowStartupEnvironmentSelection?: boolean;
   readonly exposeBunny?: boolean;
@@ -216,6 +218,11 @@ export async function runTuiCli(dependencies: RunTuiCliDependencies = {}): Promi
       runDecision: async (request) => {
         const runDecision = dependencies.runDecision ?? defaultRunDecision;
         processRef.stdout.write(`${await runDecision(request)}\n`);
+        completedCommandExitMode = 'natural';
+      },
+      runRewindScope: async (request) => {
+        const runRewindScope = dependencies.runRewindScope ?? defaultRunRewindScope;
+        processRef.stdout.write(`${await runRewindScope(request)}\n`);
         completedCommandExitMode = 'natural';
       },
     }).parseAsync(processRef.argv, { from: 'node' });
@@ -393,4 +400,11 @@ async function defaultRunMcp(
 async function defaultRunDecision(request: McodeDecisionCliRequest): Promise<string> {
   const { runMcodeDecisionCommand } = await import('./decision-command.js');
   return runMcodeDecisionCommand(request);
+}
+
+async function defaultRunRewindScope(
+  request: McodeRewindScopeCliRequest,
+): Promise<string> {
+  const { runMcodeRewindScopeCommand } = await import('./rewind-scope-command.js');
+  return runMcodeRewindScopeCommand(request);
 }

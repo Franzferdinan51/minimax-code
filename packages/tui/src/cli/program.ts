@@ -19,6 +19,7 @@ import {
 } from './contract.js';
 import type { McodeProviderCliRequest } from './provider-command.js';
 import type { McodeDecisionCliRequest } from './decision-command.js';
+import type { McodeRewindScopeCliRequest } from './rewind-scope-command.js';
 import type { McodeMcpCliRequest, McodeMcpPluginSelector } from './mcp-command.js';
 import {
   isModelProviderApiFormat,
@@ -67,6 +68,7 @@ export interface CreateTuiProgramOptions {
   runUpdate: () => Promise<void>;
   runProvider?: (request: McodeProviderCliRequest, lane?: string) => Promise<void>;
   runDecision?: (request: McodeDecisionCliRequest) => Promise<void>;
+  runRewindScope?: (request: McodeRewindScopeCliRequest) => Promise<void>;
   runPlugin?: (request: McodePluginCliRequest, lane?: string) => Promise<void>;
   runTelemetry?: (action: McodeTelemetryCliAction) => Promise<void>;
   runMcp?: (request: McodeMcpCliRequest, lane?: string) => Promise<void>;
@@ -92,6 +94,8 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
       : requireProviderRunner(options)(request);
   const runDecision = (request: McodeDecisionCliRequest) =>
     requireDecisionRunner(options)(request);
+  const runRewindScope = (request: McodeRewindScopeCliRequest) =>
+    requireRewindScopeRunner(options)(request);
   const runPlugin = (request: McodePluginCliRequest) =>
     activeLane
       ? requirePluginRunner(options)(request, activeLane)
@@ -282,6 +286,31 @@ export function createTuiProgram(options: CreateTuiProgramOptions): Command {
     .argument('[model]', 'model key such as custom_provider:lmstudio/d1-2b, or "auto"')
     .allowExcessArguments(false)
     .action((model?: string) => runDecision({ action: 'model', ...(model ? { model } : {}) }));
+
+  const rewindScope = program
+    .command('rewind-scope')
+    .description(
+      'Show, set or clear the pinned rewind scope (the rewind picker\'s "Don\'t ask again")',
+    );
+
+  rewindScope
+    .command('status')
+    .description('Show the pinned rewind scope')
+    .allowExcessArguments(false)
+    .action(() => runRewindScope({ action: 'status' }));
+
+  rewindScope
+    .command('set')
+    .description('Pin the rewind scope: conversation, conversation_and_files or files')
+    .argument('<scope>', 'the scope to pin')
+    .allowExcessArguments(false)
+    .action((scope: string) => runRewindScope({ action: 'set', scope }));
+
+  rewindScope
+    .command('clear')
+    .description('Clear the pinned rewind scope (the picker asks again)')
+    .allowExcessArguments(false)
+    .action(() => runRewindScope({ action: 'clear' }));
 
   const provider = program
     .command('provider')
@@ -648,6 +677,11 @@ function requireTelemetryRunner(options: CreateTuiProgramOptions) {
 function requireDecisionRunner(options: CreateTuiProgramOptions) {
   if (!options.runDecision) throw new Error('Decision layer settings are unavailable.');
   return options.runDecision;
+}
+
+function requireRewindScopeRunner(options: CreateTuiProgramOptions) {
+  if (!options.runRewindScope) throw new Error('Rewind scope settings are unavailable.');
+  return options.runRewindScope;
 }
 
 function parsePositiveSafeInteger(value: string): number {

@@ -7,6 +7,7 @@ import lockfile from 'proper-lockfile';
 
 import { isAdvisorContextWindow, isModelKey, type DefaultAdvisorConfig } from './advisor-config.js';
 import { isDecisionTimeoutMs, type DecisionLayerConfig } from './decision-config.js';
+import { isRewindScope, type RewindScope } from './rewind-config.js';
 import { getConfig, getConfigPath, resetConfig, type Config } from './config.js';
 import { minimaxApiModels } from './byok-config.js';
 import { serializeConfigPreservingComments } from './comment-preserving-config-write.js';
@@ -345,6 +346,38 @@ export async function updateLocalDecisionLayer(
     else if (model !== undefined) decisionLayer.model = model;
     if (input.timeoutMs !== undefined) decisionLayer.timeoutMs = input.timeoutMs;
     raw.decisionLayer = decisionLayer;
+    return { write: true, value: undefined };
+  }).then(({ config }) => ({ config }));
+}
+
+/**
+ * Replace the pinned rewind scope inside the `rewind` section, leaving the
+ * rest of the file untouched. `undefined` clears the pin (the section goes
+ * with it when nothing else remains), back to asking on every rewind.
+ * Written by the TUI scope picker's "Don't ask again" row and by
+ * `mcode rewind-scope`; the value is a scope id, validated here so a bad
+ * write can never wedge the lenient reader.
+ */
+export async function updateLocalRewindScope(
+  scope: RewindScope | undefined,
+): Promise<{ readonly config: Config }> {
+  if (scope !== undefined && !isRewindScope(scope))
+    throw new LocalModelProviderConfigValidationError('Invalid rewind scope');
+  return withLockedConfig(async (raw) => {
+    if (scope === undefined) {
+      if (isPlainRecord(raw.rewind)) {
+        delete raw.rewind.defaultScope;
+        if (Object.keys(raw.rewind).length === 0) delete raw.rewind;
+      }
+      return { write: true, value: undefined };
+    }
+    const current = raw.rewind;
+    const rewind: Record<string, unknown> =
+      current !== null && typeof current === 'object' && !Array.isArray(current)
+        ? { ...(current as Record<string, unknown>) }
+        : {};
+    rewind.defaultScope = scope;
+    raw.rewind = rewind;
     return { write: true, value: undefined };
   }).then(({ config }) => ({ config }));
 }

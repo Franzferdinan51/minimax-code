@@ -57,6 +57,14 @@ export {
   type DecisionLayerConfig,
 } from './decision-config.js';
 export {
+  isRewindScope,
+  parseRewindConfigFields,
+  readRewindScopePreference,
+  type RewindConfig,
+  type RewindConfigFields,
+  type RewindScope,
+} from './rewind-config.js';
+export {
   isAdvisorReleasedInConfig,
   resolveAdvisorSwitch,
   withEffectiveAdvisor,
@@ -225,6 +233,7 @@ export {
   replaceLocalManagedMinimaxProvider,
   updateLocalAdvisorSelection,
   updateLocalDecisionLayer,
+  updateLocalRewindScope,
   updateLocalByokConfig,
   LocalModelProviderConfigValidationError,
   updateLocalCompactionModel,
