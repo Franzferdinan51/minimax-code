@@ -525,6 +525,13 @@ export interface RewindSessionInput {
   userMessageId: string;
   clientRequestId: string;
   rewindTurnDiff?: boolean;
+  /**
+   * Files-only rewind: revert the turn diffs from the target onward and
+   * keep the conversation exactly as it is (no history truncation, no
+   * display commit). Only meaningful with `rewindTurnDiff`; the result
+   * then reports `rewound: false` and carries the diff outcome.
+   */
+  keepConversation?: boolean;
 }
 
 export interface TurnDiffRewindOutcome {

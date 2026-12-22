@@ -1564,6 +1564,7 @@ async function initializeSessionApplications(
       }),
       sessionRewind: input.sessionSystem.messages.rewind,
       rewindPreview: input.options.compatibility.sessionV2.diff.rewind,
+      turnDiffRewind: input.options.compatibility.sessionV2.diff.rewind,
       operations: input.sessionSystem.sessions.operationIntents,
       mutationPlanState: input.sessionSystem.conversationMutationState,
       ...rewindEditActiveTurn(turnSystem),

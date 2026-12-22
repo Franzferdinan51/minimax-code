@@ -80,6 +80,10 @@ import {
   type RewindEditOperationRecord,
   type RewindResult,
 } from "./conversation-rewind-edit-service.js";
+import {
+  FilesRevertService,
+  type FilesRevertDiffPort,
+} from "./conversation-files-revert-service.js";
 import type { ForkRecoveryDependencies } from "./conversation-fork-recovery.js";
 import { toSessionInfoView } from "./wire.js";
 
@@ -133,6 +137,8 @@ export interface ConversationMutationWorkflowDependencies {
   readonly forkState: ForkSessionStatePort;
   readonly sessionRewind: SessionRewindCapability;
   readonly rewindPreview: ConversationMutationRewindPreviewCapability;
+  /** Files-only rewind capability; absent hosts reject keepConversation rewinds. */
+  readonly turnDiffRewind?: FilesRevertDiffPort;
   readonly operations: SessionOperationIntentRepository;
   readonly mutationPlanState?: {
     readPlanState(sessionId: string): Promise<ConversationMutationPlanState>;
@@ -164,6 +170,9 @@ export function createProductionConversationMutationWorkflow(
   const operations = createForkOperationPort(input.operations);
   const fork = createForkService(input, operations);
   const rewindEdit = createRewindEditService(input);
+  const filesRevert = input.turnDiffRewind
+    ? new FilesRevertService({ plan: input.sessionRewind, diffRewind: input.turnDiffRewind })
+    : undefined;
   return {
     recoverPendingForks: () =>
       recoverPending(input, fork, operations, rewindEdit),
@@ -178,7 +187,8 @@ export function createProductionConversationMutationWorkflow(
     createSideSession: (request) => fork.forkSideSession(request),
     forkSession: (_ctx, request) => mapFork(request, fork, input),
     getSessionRewindPreview: (_ctx, request) => mapRewindPreview(request, input),
-    rewindSession: (_ctx, request) => mapRewind(request, rewindEdit, input.sessionFork, input),
+    rewindSession: (_ctx, request) =>
+      mapRewind(request, rewindEdit, filesRevert, input.sessionFork, input),
     editSessionMessage: (_ctx, request) => mapEdit(request, rewindEdit, input.sessionFork, input),
   };
 }
@@ -733,6 +743,7 @@ type RewindEditGuards = Pick<
 async function mapRewind(
   request: RewindSessionReq,
   service: RewindEditService,
+  filesRevert: FilesRevertService | undefined,
   capability: ConversationMutationForkCapability,
   guards: RewindEditGuards,
 ): Promise<RewindSessionResp> {
@@ -740,6 +751,31 @@ async function mapRewind(
     await requirePlanInactive(request.id, guards.mutationPlanState);
     await requireTurnNotOwnedByOtherRuntime(request.id, guards.activeTurn);
     await requireMutationEligibleSession(request.id, capability);
+    if (request.keepConversation === true) {
+      if (!filesRevert) {
+        throw toApplicationError(
+          CONVERSATION_MUTATION_NOT_SUPPORTED,
+          "Files-only rewind is not supported by this Runtime",
+        );
+      }
+      const files = await filesRevert.revertFiles({
+        sessionId: request.id,
+        userMessageId: request.userMessageId,
+        clientRequestId: request.clientRequestId,
+      });
+      return {
+        rewound: false,
+        turnDiffRewind: {
+          status: files.turnDiffRewind.status,
+          ...("revertedTurnIds" in files.turnDiffRewind
+            ? { revertedTurnIds: [...files.turnDiffRewind.revertedTurnIds] }
+            : {}),
+          ...("errorCode" in files.turnDiffRewind
+            ? { errorCode: files.turnDiffRewind.errorCode }
+            : {}),
+        },
+      };
+    }
     const result = await service.rewind({
       sessionId: request.id,
       userMessageId: request.userMessageId,

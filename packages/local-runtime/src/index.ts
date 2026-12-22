@@ -19,7 +19,11 @@ export { type LocalRuntimeAuthContext } from "./runtime/model-resolver.js";
 export { isLocalRuntimeStartupExecutionEnabled } from "./runtime/startup-execution-policy.js";
 
 export { LocalTurnDiffCapability } from "./turns/diff-capability.js";
-export { LocalTurnDiffRewindCapability } from "./turns/diff-rewind.js";
+export {
+  LocalTurnDiffRewindCapability,
+  LocalTurnDiffRewindPreflightError,
+  type LocalTurnDiffRewindPreflightErrorCode,
+} from "./turns/diff-rewind.js";
 export {
   SqliteLocalCommunicationMessageStore,
   SqliteLocalTurnDiffStore,
