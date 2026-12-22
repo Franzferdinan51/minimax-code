@@ -490,7 +490,7 @@ const COMMAND_SOURCES: readonly TuiCommandSource[] = [
   {
     ...TUI_COMMAND_DESCRIPTORS.export,
     category: 'Transcript',
-    argumentHint: '[path.md]',
+    argumentHint: '[path.md|.html]',
     discoverability: 'contextual',
     visibleWhen: (context) => context.hasSession,
     unavailableReason: 'Start or resume a Session before exporting it.',

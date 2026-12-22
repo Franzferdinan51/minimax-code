@@ -64,7 +64,11 @@ import type { Editor } from '../../widgets/editor/editor.js';
 import type { TuiFeatureScreenHandle, TuiSurfaceHost } from '../../shell/surface-host.js';
 import type { TranscriptStore } from '../../transcript/store.js';
 import type { TranscriptView } from '../../transcript/view.js';
-import { formatTuiSessionMarkdown, latestAssistantReply } from '../../transcript/export.js';
+import {
+  formatTuiSessionHtml,
+  formatTuiSessionMarkdown,
+  latestAssistantReply,
+} from '../../transcript/export.js';
 import {
   writeTuiClipboardText,
   type TuiTextClipboardWriter,
@@ -355,7 +359,13 @@ export class TuiFeatureFlow {
 
     const sessionId = session.sessionId;
     const sessionGeneration = this.sessionGeneration;
-    this.options.setHint('Exporting Session as Markdown…');
+    const format =
+      outputPath && isHtmlExportPath(outputPath) ? 'html' : 'markdown';
+    this.options.setHint(
+      format === 'html'
+        ? 'Exporting Session as HTML…'
+        : 'Exporting Session as Markdown…',
+    );
     this.options.onChanged();
     try {
       const messages = await loadAllSessionMessages(this.options.runtime, sessionId);
@@ -364,14 +374,14 @@ export class TuiFeatureFlow {
         throw new Error('No conversation content to export.');
       }
       const exportedAtMs = Date.now();
-      const markdown = formatTuiSessionMarkdown(messages, {
-        sessionId,
-        title: session.title,
-        exportedAtMs,
-      });
+      const exportMetadata = { sessionId, title: session.title, exportedAtMs };
+      const markdown = formatTuiSessionMarkdown(messages, exportMetadata);
       const file = await exporter({
         sessionId,
         markdown,
+        ...(format === 'html'
+          ? { html: formatTuiSessionHtml(messages, exportMetadata) }
+          : {}),
         exportedAtMs,
         ...(outputPath ? { outputPath } : {}),
         workspaceDirectory: this.options.workspaceDir,
@@ -379,7 +389,7 @@ export class TuiFeatureFlow {
       if (!this.isCurrentSession(sessionId, sessionGeneration)) return;
       this.options.setHint('');
       this.options.append(
-        `Exported Markdown: ${hyperlink(basename(file), pathToFileURL(file).href)}`,
+        `Exported ${format === 'html' ? 'HTML' : 'Markdown'}: ${hyperlink(basename(file), pathToFileURL(file).href)}`,
       );
     } catch (error) {
       if (!this.isCurrentSession(sessionId, sessionGeneration)) return;
@@ -1686,10 +1696,21 @@ function parseExportPath(rawPath: string): string | undefined {
   const quoted =
     value.length >= 2 && ['"', "'"].includes(value[0] ?? '') && value.at(-1) === value[0];
   const path = quoted ? value.slice(1, -1) : value;
-  if (!path.trim()) throw new Error('Usage: /export [path.md]');
+  if (!path.trim()) throw new Error('Usage: /export [path.md|path.html]');
   const extension = extname(path).toLocaleLowerCase();
-  if (extension && extension !== '.md' && extension !== '.markdown') {
-    throw new Error('Usage: /export [path.md]');
+  if (
+    extension &&
+    extension !== '.md' &&
+    extension !== '.markdown' &&
+    extension !== '.html' &&
+    extension !== '.htm'
+  ) {
+    throw new Error('Usage: /export [path.md|path.html]');
   }
   return path;
+}
+
+function isHtmlExportPath(path: string): boolean {
+  const extension = extname(path).toLocaleLowerCase();
+  return extension === '.html' || extension === '.htm';
 }

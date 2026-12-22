@@ -4,6 +4,7 @@ import path from 'node:path';
 export interface TuiTranscriptExportInput {
   readonly sessionId: string;
   readonly markdown: string;
+  readonly html?: string;
   readonly exportedAtMs: number;
   readonly outputPath?: string;
   readonly workspaceDirectory?: string;
@@ -13,6 +14,8 @@ export type TuiTranscriptExporter = (input: TuiTranscriptExportInput) => Promise
 
 export function createTuiTranscriptExporter(rootDirectory: string): TuiTranscriptExporter {
   return async (input) => {
+    const content = input.html ?? input.markdown;
+    const fallbackExtension = input.html !== undefined ? '.html' : '.md';
     const requestedPath = input.outputPath?.trim();
     const fileDirectory = requestedPath
       ? path.dirname(
@@ -32,10 +35,11 @@ export function createTuiTranscriptExporter(rootDirectory: string): TuiTranscrip
             requestedPath,
             input.workspaceDirectory ?? rootDirectory,
             suffix,
+            fallbackExtension,
           )
-        : path.join(directory, `${session}-${timestamp}${suffix}.md`);
+        : path.join(directory, `${session}-${timestamp}${suffix}${fallbackExtension}`);
       try {
-        await writeFile(file, input.markdown, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+        await writeFile(file, content, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
         return file;
       } catch (error) {
         if (!isAlreadyExists(error)) throw error;
@@ -49,13 +53,14 @@ function resolveRequestedExportPath(
   requestedPath: string,
   workspaceDirectory: string,
   suffix: string,
+  fallbackExtension: string,
 ): string {
   const resolved = path.isAbsolute(requestedPath)
     ? requestedPath
     : path.resolve(workspaceDirectory, requestedPath);
   const extension = path.extname(resolved);
   const base = extension ? resolved.slice(0, -extension.length) : resolved;
-  return `${base}${suffix}${extension || '.md'}`;
+  return `${base}${suffix}${extension || fallbackExtension}`;
 }
 
 function safeFileSegment(value: string): string {

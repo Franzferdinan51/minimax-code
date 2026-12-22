@@ -312,6 +312,43 @@ describe("TuiFeatureFlow", () => {
     );
   });
 
+  it("exports HTML when the requested path ends in .html", async () => {
+    const harness = createHarness();
+    harness.runtime.listMessagePage.mockResolvedValueOnce({
+      messages: [
+        { id: "user-1", turnId: "turn-1", role: "user", content: "question" },
+        {
+          id: "assistant-1",
+          turnId: "turn-1",
+          role: "assistant",
+          content: "answer with <b>raw</b> html",
+        },
+      ],
+      hasMore: false,
+    });
+
+    await harness.flow.exportCurrentTranscript("exports/session.html");
+
+    const input = harness.exportTranscript.mock.calls[0]?.[0];
+    expect(input?.html).toContain("<!doctype html>");
+    expect(input?.html).toContain("&lt;b&gt;raw&lt;/b&gt;");
+    expect(input?.html).not.toContain("<b>raw</b>");
+    expect(input?.outputPath).toBe("exports/session.html");
+    expect(harness.append).toHaveBeenLastCalledWith(
+      expect.stringContaining("Exported HTML:"),
+    );
+  });
+
+  it("rejects an export path with an unsupported extension", async () => {
+    const harness = createHarness();
+    await harness.flow.exportCurrentTranscript("notes.txt");
+    expect(harness.exportTranscript).not.toHaveBeenCalled();
+    expect(harness.append).toHaveBeenCalledWith(
+      expect.stringContaining("Usage: /export [path.md|path.html]"),
+      "warning",
+    );
+  });
+
   it("copies the last Assistant response as sanitized Markdown and reports clipboard failures", async () => {
     const writeClipboardText = vi
       .fn<(text: string) => Promise<void>>()

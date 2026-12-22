@@ -54,6 +54,6 @@ export const TUI_COMMAND_DESCRIPTORS = {
   },
   export: {
     name: 'export',
-    description: 'Export the current Session as Markdown',
+    description: 'Export the current Session as Markdown (or HTML with a .html path)',
   },
 } as const satisfies Record<string, TuiCommandDescriptor>;

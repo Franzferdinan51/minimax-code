@@ -183,6 +183,7 @@
       "packages/tui/test/unit/tui/controller/product/command-flow.test.ts",
       "packages/tui/test/unit/tui/controller/product/goal-flow-live-run.test.ts",
       "packages/tui/test/unit/tui/controller/product/feature-flow.test.ts",
+      "packages/tui/test/unit/tui/transcript/export-html.test.ts",
       "packages/tui/test/unit/tui/controller/runtime/runtime-event-flow-stale-run.test.ts",
       "packages/tui/test/unit/tui/controller/run/turn-submission-retainer.test.ts",
       "packages/tui/test/unit/tui/features/settings/hotkeys-picker.test.ts",

@@ -257,3 +257,268 @@ function formatToolStatus(toolCall: TuiToolCall): string {
 function yamlScalar(value: string): string {
   return JSON.stringify(value);
 }
+/**
+ * Render the durable Runtime Session history as a single self-contained
+ * HTML document (local fork port of grok-local's HTML session export):
+ * inline CSS only, no scripts, and no external references the document
+ * would load. Transcript text is HTML-escaped and message Markdown goes
+ * through the safe subset renderer below, so raw HTML inside a message is
+ * demoted to visible text instead of becoming markup in a shared file.
+ */
+export function formatTuiSessionHtml(
+  messages: readonly TuiMessage[],
+  metadata: TuiSessionMarkdownExportMetadata,
+): string {
+  const visibleMessages = messages.filter(isUserFacingSessionMessage);
+  const turns = groupSessionMessages(visibleMessages);
+  const title = cleanMarkdownText(
+    redactTuiCredentials(metadata.title?.trim() || 'MCode Session Export'),
+  );
+  const body: string[] = [];
+  body.push(`<h1>${escapeHtml(title)}</h1>`);
+  body.push('<dl class="meta">');
+  body.push(
+    `<dt>Session</dt><dd>${escapeHtml(redactTuiCredentials(metadata.sessionId))}</dd>`,
+  );
+  body.push(
+    `<dt>Exported</dt><dd>${escapeHtml(new Date(metadata.exportedAtMs).toISOString())}</dd>`,
+  );
+  body.push(`<dt>Turns</dt><dd>${String(turns.length)}</dd>`);
+  body.push(`<dt>Messages</dt><dd>${String(visibleMessages.length)}</dd>`);
+  body.push('</dl>');
+  turns.forEach((turn, index) => {
+    body.push('<section class="turn">');
+    body.push(`<h2>Turn ${String(index + 1)}</h2>`);
+    for (const message of turn) {
+      const content = exportSessionMessageContent(message);
+      if (message.role === 'user') {
+        body.push('<div class="message user"><h3>User</h3>');
+        if (content) body.push(renderMarkdownToHtml(content));
+        body.push('</div>');
+        continue;
+      }
+      if (message.role === 'assistant') {
+        body.push('<div class="message assistant"><h3>Assistant</h3>');
+        if (content) body.push(renderMarkdownToHtml(content));
+        body.push('</div>');
+      }
+      const activity = formatSessionActivity(message);
+      if (activity.length > 0) {
+        body.push('<div class="activity"><h3>Activity</h3><ul>');
+        for (const line of activity) {
+          body.push(`<li>${renderInlineMarkdown(line.replace(/^-\s+/, ''))}</li>`);
+        }
+        body.push('</ul></div>');
+      }
+    }
+    body.push('</section>');
+  });
+  return [
+    '<!doctype html>',
+    '<html lang="en">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${escapeHtml(title)}</title>`,
+    `<style>${SESSION_HTML_CSS}</style>`,
+    '</head>',
+    '<body>',
+    '<main>',
+    ...body,
+    '</main>',
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
+}
+
+const SESSION_HTML_CSS = [
+  ':root{color-scheme:light dark}',
+  'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55;margin:0;padding:2rem 1rem;background:#ffffff;color:#1a1a1a}',
+  'main{max-width:860px;margin:0 auto}',
+  'h1{font-size:1.6rem}',
+  'h2{font-size:1.25rem;margin:0 0 .5rem}',
+  'h3{font-size:.85rem;text-transform:uppercase;letter-spacing:.05em;color:#6b7280;margin:0 0 .5rem}',
+  'section.turn{border-top:1px solid #e5e7eb;padding-top:1rem;margin-top:1.5rem}',
+  '.message{border:1px solid #e5e7eb;border-radius:8px;padding:.75rem 1rem;margin:.75rem 0;background:#fafafa}',
+  'dl.meta{display:grid;grid-template-columns:auto 1fr;gap:.15rem 1rem;font-size:.9rem}',
+  'dl.meta dt{font-weight:600;color:#6b7280}',
+  'dl.meta dd{margin:0}',
+  'pre{background:#f3f4f6;border-radius:6px;padding:.75rem;overflow-x:auto}',
+  'code{background:#f3f4f6;border-radius:4px;padding:.1em .3em;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}',
+  'pre code{background:transparent;padding:0}',
+  'blockquote{border-left:3px solid #d1d5db;margin:.5rem 0;padding:.1rem 0 .1rem 1rem;color:#4b5563}',
+  '.activity{font-size:.9rem}',
+  '.activity ul{margin:.25rem 0;padding-left:1.25rem}',
+  'a{color:#2563eb}',
+  '@media (prefers-color-scheme:dark){body{background:#14161a;color:#e8e8e8}.message{background:#1d2026;border-color:#2c3038}pre,code{background:#23262d}section.turn{border-color:#2c3038}dl.meta dt{color:#9aa0a6}}',
+].join('\n');
+
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch] ?? ch);
+}
+
+/**
+ * Escape-first Markdown subset renderer for exported transcripts. Supports
+ * fenced code blocks, headings, horizontal rules, blockquotes, flat lists,
+ * and paragraphs; inline code spans, bold, italic, strikethrough, and
+ * links whose href uses http/https/mailto or a fragment. Images are
+ * demoted to their alt text so the document loads nothing external, and
+ * any raw HTML in the source is escaped into visible text.
+ */
+export function renderMarkdownToHtml(source: string): string {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n');
+  const blocks: string[] = [];
+  let index = 0;
+  const isBlank = (line: string): boolean => line.trim() === '';
+  while (index < lines.length) {
+    const line = lines[index] ?? '';
+    if (isBlank(line)) {
+      index += 1;
+      continue;
+    }
+    const fence = /^```\s*([A-Za-z0-9_-]*)\s*$/.exec(line);
+    if (fence) {
+      const code: string[] = [];
+      index += 1;
+      while (index < lines.length && !/^```\s*$/.test(lines[index] ?? '')) {
+        code.push(lines[index] ?? '');
+        index += 1;
+      }
+      index += 1;
+      const lang = fence[1] ?? '';
+      const cls = lang ? ` class="language-${escapeHtml(lang)}"` : '';
+      blocks.push(`<pre><code${cls}>${escapeHtml(code.join('\n'))}</code></pre>`);
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      const level = (heading[1] ?? '#').length;
+      blocks.push(
+        `<h${String(level)}>${renderInlineMarkdown(heading[2] ?? '')}</h${String(level)}>`,
+      );
+      index += 1;
+      continue;
+    }
+    if (/^\s{0,3}(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      blocks.push('<hr>');
+      index += 1;
+      continue;
+    }
+    if (/^\s{0,3}>\s?/.test(line)) {
+      const quoted: string[] = [];
+      while (index < lines.length && /^\s{0,3}>\s?/.test(lines[index] ?? '')) {
+        quoted.push((lines[index] ?? '').replace(/^\s{0,3}>\s?/, ''));
+        index += 1;
+      }
+      blocks.push(`<blockquote>${renderMarkdownToHtml(quoted.join('\n'))}</blockquote>`);
+      continue;
+    }
+    if (/^\s*[-*+]\s+/.test(line)) {
+      const items: string[] = [];
+      while (index < lines.length && /^\s*[-*+]\s+/.test(lines[index] ?? '')) {
+        items.push((lines[index] ?? '').replace(/^\s*[-*+]\s+/, ''));
+        index += 1;
+      }
+      blocks.push(
+        `<ul>${items.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join('')}</ul>`,
+      );
+      continue;
+    }
+    if (/^\s*\d{1,9}[.)]\s+/.test(line)) {
+      const items: string[] = [];
+      while (index < lines.length && /^\s*\d{1,9}[.)]\s+/.test(lines[index] ?? '')) {
+        items.push((lines[index] ?? '').replace(/^\s*\d{1,9}[.)]\s+/, ''));
+        index += 1;
+      }
+      blocks.push(
+        `<ol>${items.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join('')}</ol>`,
+      );
+      continue;
+    }
+    const paragraph: string[] = [];
+    while (index < lines.length) {
+      const current = lines[index] ?? '';
+      if (isBlank(current)) break;
+      if (paragraph.length > 0 && isMarkdownBlockStart(current)) break;
+      paragraph.push(current);
+      index += 1;
+    }
+    blocks.push(`<p>${renderInlineMarkdown(paragraph.join('\n'))}</p>`);
+  }
+  return blocks.join('\n');
+}
+
+function isMarkdownBlockStart(line: string): boolean {
+  return (
+    /^```/.test(line) ||
+    /^#{1,6}\s+/.test(line) ||
+    /^\s{0,3}>\s?/.test(line) ||
+    /^\s*[-*+]\s+/.test(line) ||
+    /^\s*\d{1,9}[.)]\s+/.test(line) ||
+    /^\s{0,3}(-{3,}|\*{3,}|_{3,})\s*$/.test(line)
+  );
+}
+
+function renderInlineMarkdown(source: string): string {
+  // Split out code spans first so their contents are never formatted.
+  const segments = source.split(/(`+)([^`]*?)\1/g);
+  const rendered: string[] = [];
+  for (let i = 0; i < segments.length; i += 1) {
+    if (i % 3 === 2) {
+      rendered.push(`<code>${escapeHtml(segments[i] ?? '')}</code>`);
+    } else if (i % 3 === 0) {
+      rendered.push(renderInlineText(segments[i] ?? ''));
+    }
+  }
+  return rendered.join('');
+}
+
+function renderInlineText(source: string): string {
+  const anchors: string[] = [];
+  const withoutImages = source.replace(
+    /!\[([^\]]*)\]\([^)\s]+\)/g,
+    (_match, alt: string) => alt,
+  );
+  const withPlaceholders = withoutImages.replace(
+    /\[([^\]]*)\]\(([^)\s]+)\)/g,
+    (_match, text: string, url: string) => {
+      if (!isSafeLinkUrl(url)) return text;
+      const label = applyEmphasis(escapeHtml(text));
+      anchors.push(
+        `<a href="${escapeHtml(url)}" rel="noreferrer noopener">${label}</a>`,
+      );
+      return `\u0001${String(anchors.length - 1)}\u0002`;
+    },
+  );
+  const escaped = applyEmphasis(escapeHtml(withPlaceholders));
+  return escaped.replace(
+    /\u0001(\d+)\u0002/g,
+    (_match, i: string) => anchors[Number(i)] ?? '',
+  );
+}
+
+function isSafeLinkUrl(url: string): boolean {
+  const value = url.trim().toLowerCase();
+  return (
+    value.startsWith('http://') ||
+    value.startsWith('https://') ||
+    value.startsWith('mailto:') ||
+    value.startsWith('#')
+  );
+}
+
+function applyEmphasis(escaped: string): string {
+  return escaped
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/~~([^~]+)~~/g, '<del>$1</del>');
+}
