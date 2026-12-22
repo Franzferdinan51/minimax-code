@@ -60,6 +60,13 @@ export const SESSION_MUTATION_COPY = {
   'sessionMutation.scope.both.label': 'Conversation and files',
   'sessionMutation.scope.both.description':
     'Drop messages after the target and revert the file changes from that turn.',
+  'sessionMutation.scope.files.label': 'Files only',
+  'sessionMutation.scope.files.description':
+    'Restore the file changes from the target turn onward. Messages stay as they are.',
+  'sessionMutation.scope.pin.label': "Don't ask again",
+  'sessionMutation.scope.pin.descriptionOn':
+    'On — the scope you pick becomes the default and this step is skipped next time.',
+  'sessionMutation.scope.pin.descriptionOff': 'Off — ask which scope on every rewind.',
   'sessionMutation.scope.hint': '↑↓ select · Enter confirm · Esc cancel',
   'sessionMutation.preview.heading': 'Rewind preview',
   'sessionMutation.preview.editHeading': 'Edit preview',
@@ -93,6 +100,13 @@ export const SESSION_MUTATION_COPY = {
   'sessionMutation.outcome.noSafeFiles': 'No file changes can be safely rewound at this point.',
   'sessionMutation.outcome.conversationSuccess': 'Rewound {turns} · Workspace files unchanged',
   'sessionMutation.outcome.filesSuccess': 'Rewound {turns} · {files} restored',
+  'sessionMutation.outcome.filesOnlySuccess': 'Conversation unchanged · {files} restored',
+  'sessionMutation.outcome.filesPartial':
+    'Some file changes could not be restored; the conversation is unchanged.{error}',
+  'sessionMutation.outcome.filesFailed':
+    'File restoration did not complete; the conversation is unchanged.{error}',
+  'sessionMutation.error.saveScopeDefault':
+    "Rewind completed, but the default scope couldn't be saved.",
   'sessionMutation.error.conflict': 'This action was already submitted or became stale.',
   'sessionMutation.error.busy': 'Stop the running response and try again.',
   'sessionMutation.error.retry':
@@ -167,6 +181,8 @@ export const SESSION_MUTATION_COPY = {
     'Files may have changed since this preview; skipped files will not be overwritten.',
   'sessionMutation.confirm.rewind.conversationWarning':
     'Conversation messages will be removed; files stay unchanged.',
+  'sessionMutation.confirm.rewind.filesOnlyWarning':
+    'Only files will be restored; the conversation stays as it is. Files may have changed since this preview; skipped files will not be overwritten.',
   'sessionMutation.confirm.scopeLabel': 'Scope',
   'sessionMutation.confirm.targetLabel': 'Target',
   'sessionMutation.confirm.impactLabel': 'Impact',

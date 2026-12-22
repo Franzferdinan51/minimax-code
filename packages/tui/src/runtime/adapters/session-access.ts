@@ -319,6 +319,7 @@ export class TuiSessionAccess {
       userMessageId: input.userMessageId,
       clientRequestId: input.clientRequestId,
       ...(input.rewindTurnDiff ? { rewindTurnDiff: true } : {}),
+      ...(input.keepConversation ? { keepConversation: true } : {}),
     });
     return normalizeTuiRewindResult(response);
   }

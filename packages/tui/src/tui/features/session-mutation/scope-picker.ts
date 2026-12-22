@@ -13,12 +13,18 @@ import type { TuiRewindScope } from '../../../runtime/port.js';
 import { sessionMutationText } from './copy.js';
 
 export interface TuiSessionMutationScopePickerOptions {
-  readonly onSelect: (scope: TuiRewindScope) => void;
+  /** Reports the chosen scope and whether the "Don't ask again" row was on. */
+  readonly onSelect: (scope: TuiRewindScope, pinDefault: boolean) => void;
   readonly onCancel: () => void;
   readonly requestRender?: () => void;
   /** Optional initial scope; defaults to `conversation`. */
   readonly initialScope?: TuiRewindScope;
+  /** Initial state of the "Don't ask again" row; defaults to off. */
+  readonly initialPinDefault?: boolean;
 }
+
+/** SelectList value of the pin toggle row; never a rewind scope. */
+const PIN_ITEM_VALUE = 'pin-default';
 
 interface ScopeOption {
   readonly scope: TuiRewindScope;
@@ -38,6 +44,11 @@ function scopeOptions(): readonly ScopeOption[] {
       label: sessionMutationText('sessionMutation.scope.both.label'),
       description: sessionMutationText('sessionMutation.scope.both.description'),
     },
+    {
+      scope: 'files',
+      label: sessionMutationText('sessionMutation.scope.files.label'),
+      description: sessionMutationText('sessionMutation.scope.files.description'),
+    },
   ] as const;
 }
 
@@ -45,7 +56,8 @@ export class TuiSessionMutationScopePicker implements TuiFeatureScreen, Componen
   readonly id = 'session-mutation:scope';
   readonly layoutRoot: Component = this;
   readonly handlesViewportKeys = true;
-  private readonly list: SelectList;
+  private list: SelectList;
+  private pinDefault: boolean;
   private _focused = false;
   private cancelInvoked = false;
   private selectInvoked = false;
@@ -53,23 +65,49 @@ export class TuiSessionMutationScopePicker implements TuiFeatureScreen, Componen
   private error: string | undefined;
 
   constructor(private readonly options: TuiSessionMutationScopePickerOptions) {
+    this.pinDefault = options.initialPinDefault === true;
     const availableScopes = scopeOptions();
-    this.list = new SelectList(
-      availableScopes.map((option) => ({
-        value: option.scope,
-        label: option.label,
-        description: option.description,
-      })),
-      availableScopes.length,
-      theme,
-      { minPrimaryColumnWidth: 22, maxPrimaryColumnWidth: 36 },
-    );
     const initialIndex = availableScopes.findIndex(
       (option) => option.scope === (options.initialScope ?? 'conversation'),
     );
-    this.list.setSelectedIndex(initialIndex >= 0 ? initialIndex : 0);
-    this.list.onSelect = (item) => this.handleSelect(item.value as TuiRewindScope);
-    this.list.onCancel = () => this.handleCancel();
+    this.list = this.buildList(initialIndex >= 0 ? initialIndex : 0);
+  }
+
+  /** Builds the scope rows plus the pin toggle row, in the current pin state. */
+  private buildList(selectedIndex: number): SelectList {
+    const items = [
+      ...scopeOptions().map((option) => ({
+        value: option.scope as string,
+        label: option.label,
+        description: option.description,
+      })),
+      {
+        value: PIN_ITEM_VALUE,
+        label: sessionMutationText('sessionMutation.scope.pin.label'),
+        description: sessionMutationText(
+          this.pinDefault
+            ? 'sessionMutation.scope.pin.descriptionOn'
+            : 'sessionMutation.scope.pin.descriptionOff',
+        ),
+      },
+    ];
+    const list = new SelectList(items, items.length, theme, {
+      minPrimaryColumnWidth: 22,
+      maxPrimaryColumnWidth: 36,
+    });
+    list.setSelectedIndex(Math.min(Math.max(selectedIndex, 0), items.length - 1));
+    list.onSelect = (item) => this.handleSelect(item.value);
+    list.onCancel = () => this.handleCancel();
+    return list;
+  }
+
+  /** Flips the pin row and rebuilds the list so its state line is current. */
+  private togglePinDefault(): void {
+    this.pinDefault = !this.pinDefault;
+    const pinIndex = scopeOptions().length;
+    this.list = this.buildList(pinIndex);
+    this.invalidate();
+    this.options.requestRender?.();
   }
 
   get focused(): boolean {
@@ -88,7 +126,7 @@ export class TuiSessionMutationScopePicker implements TuiFeatureScreen, Componen
     }
     if (matchesKey(data, 'enter') || matchesKey(data, 'space')) {
       const current = this.list.getSelectedItem();
-      if (current) this.handleSelect(current.value as TuiRewindScope);
+      if (current) this.handleSelect(current.value);
       return;
     }
     this.list.handleInput(data);
@@ -150,11 +188,15 @@ export class TuiSessionMutationScopePicker implements TuiFeatureScreen, Componen
     this.options.requestRender?.();
   }
 
-  private handleSelect(scope: TuiRewindScope): void {
+  private handleSelect(value: string): void {
     if (this.selectInvoked || this.cancelInvoked) return;
-    if (!isSupportedScope(scope)) return;
+    if (value === PIN_ITEM_VALUE) {
+      this.togglePinDefault();
+      return;
+    }
+    if (!isSupportedScope(value)) return;
     this.selectInvoked = true;
-    this.options.onSelect(scope);
+    this.options.onSelect(value, this.pinDefault);
   }
 
   private handleCancel(): void {
@@ -165,5 +207,5 @@ export class TuiSessionMutationScopePicker implements TuiFeatureScreen, Componen
 }
 
 function isSupportedScope(scope: string): scope is TuiRewindScope {
-  return scope === 'conversation' || scope === 'conversation_and_files';
+  return scope === 'conversation' || scope === 'conversation_and_files' || scope === 'files';
 }

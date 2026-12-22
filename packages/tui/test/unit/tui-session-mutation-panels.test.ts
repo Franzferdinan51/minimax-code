@@ -414,16 +414,17 @@ describe('TuiSessionMutationRewindPreviewPanel', () => {
 });
 
 describe('TuiSessionMutationScopePicker', () => {
-  it('only exposes the two Desktop-compatible rewind scopes', () => {
-    const onSelect = vi.fn<(scope: TuiRewindScope) => void>();
+  it('exposes the three rewind scopes and the pin row', () => {
+    const onSelect = vi.fn<(scope: TuiRewindScope, pinDefault: boolean) => void>();
     const picker = new TuiSessionMutationScopePicker({ onSelect, onCancel: vi.fn() });
 
     const rendered = stripAnsi(picker.render(80).join('\n'));
 
     expect(rendered).toMatch(/Choose what to rewind/);
     expect(rendered).toContain('Conversation only');
-    expect(rendered).not.toContain('Files only');
+    expect(rendered).toContain('Files only');
     expect(rendered).toContain('Conversation and files');
+    expect(rendered).toContain("Don't ask again");
     expect(rendered).not.toMatch(/partial/i);
 
     const compact = stripAnsi(picker.renderViewport(60, 4).join('\n'));
@@ -431,17 +432,34 @@ describe('TuiSessionMutationScopePicker', () => {
     expect(compact).toContain('Esc cancel');
 
     picker.handleInput('\r');
-    expect(onSelect).toHaveBeenCalledWith('conversation');
+    expect(onSelect).toHaveBeenCalledWith('conversation', false);
   });
 
   it('returns the selected scope when navigating down then confirming', () => {
-    const onSelect = vi.fn<(scope: TuiRewindScope) => void>();
+    const onSelect = vi.fn<(scope: TuiRewindScope, pinDefault: boolean) => void>();
     const picker = new TuiSessionMutationScopePicker({ onSelect, onCancel: vi.fn() });
 
     picker.handleInput('\u001b[B');
     picker.handleInput('\r');
 
-    expect(onSelect).toHaveBeenCalledWith('conversation_and_files');
+    expect(onSelect).toHaveBeenCalledWith('conversation_and_files', false);
+  });
+
+  it('toggles the pin row without selecting, then reports it with the scope', () => {
+    const onSelect = vi.fn<(scope: TuiRewindScope, pinDefault: boolean) => void>();
+    const picker = new TuiSessionMutationScopePicker({ onSelect, onCancel: vi.fn() });
+
+    // Down past both scopes and Files only onto the pin row; Enter toggles.
+    picker.handleInput('\u001b[B');
+    picker.handleInput('\u001b[B');
+    picker.handleInput('\u001b[B');
+    picker.handleInput('\r');
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Back up to Files only and confirm: the pin state rides along.
+    picker.handleInput('\u001b[A');
+    picker.handleInput('\r');
+    expect(onSelect).toHaveBeenCalledWith('files', true);
   });
 
   it('cancels idempotently and never fires onSelect', () => {

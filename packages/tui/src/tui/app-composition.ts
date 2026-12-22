@@ -8,6 +8,8 @@
  * reader ergonomics, not because the factories share lifecycle.
  */
 
+import { readRewindScopePreference, updateLocalRewindScope } from '@mavis/config';
+
 import { TuiComposerImagePreview } from './features/composer/image-preview.js';
 import { createTuiExternalTargetOpener } from '../host/open-external.js';
 import { readTuiClipboardText, writeTuiClipboardText } from '../host/clipboard-text.js';
@@ -587,6 +589,14 @@ export function createTuiApplicationSessionFeatures(options: {
     setEditTranscriptBoundary: options.setEditTranscriptBoundary,
     onChanged: options.onChanged,
     hasLiveRun: options.hasLiveRun,
+    rewindDefaultScope: {
+      // Read afresh from config.yaml on every rewind: the pin may have
+      // been written by the `mcode rewind-scope` CLI in another process.
+      read: () => readRewindScopePreference(),
+      write: async (scope) => {
+        await updateLocalRewindScope(scope);
+      },
+    },
     refreshProjection: async (sessionId) => {
       if (options.controller.snapshot().session?.sessionId !== sessionId) return;
       await options.controller.reconcileOwnerHistory();

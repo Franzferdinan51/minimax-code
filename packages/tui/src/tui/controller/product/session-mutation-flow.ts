@@ -78,6 +78,15 @@ export interface TuiSessionMutationFlowOptions {
   readonly setEditTranscriptBoundary?: (sourceMessageId: string | undefined) => void;
   readonly onChanged: () => void;
   readonly hasLiveRun: () => boolean;
+  /**
+   * The pinned default rewind scope (the picker's "Don't ask again").
+   * Absent in hosts without a preference store: the scope picker then
+   * asks on every rewind and a pin chosen there is simply not kept.
+   */
+  readonly rewindDefaultScope?: {
+    read(): TuiRewindScope | undefined;
+    write(scope: TuiRewindScope): Promise<void>;
+  };
   readonly nowMs?: () => number;
   /**
    * Generates the per-invocation operation id. Defaults to a UUID-shaped
@@ -107,6 +116,8 @@ interface TuiSessionMutationRewindInvocation {
   readonly selectedSummary?: TuiSessionInputSummary;
   readonly preview?: TuiRewindPreview;
   readonly scope?: TuiRewindScope;
+  /** The picker asked to pin the chosen scope as the default. */
+  readonly pinDefaultScope?: boolean;
   readonly affectedTurnCount?: number;
   readonly phase:
     | 'loading'
@@ -850,8 +861,13 @@ export class TuiSessionMutationFlow {
     if (!invocation || !invocation.preview || !this.isCurrentMutation(invocation))
       return this.invalidateMutation(sequence);
     this.closeMutationScreen();
+    const pinnedScope = this.options.rewindDefaultScope?.read();
+    if (pinnedScope) {
+      this.openRewindConfirmation(sequence, invocation, pinnedScope);
+      return;
+    }
     const picker = new TuiSessionMutationScopePicker({
-      onSelect: (scope) => this.handleRewindScope(sequence, scope),
+      onSelect: (scope, pinDefault) => this.handleRewindScope(sequence, scope, pinDefault),
       onCancel: () => this.cancelRewind(sequence),
       requestRender: this.options.onChanged,
     });
@@ -865,19 +881,24 @@ export class TuiSessionMutationFlow {
     });
   }
 
-  private handleRewindScope(sequence: number, scope: TuiRewindScope): void {
+  private handleRewindScope(
+    sequence: number,
+    scope: TuiRewindScope,
+    pinDefault = false,
+  ): void {
     const invocation = this.getRewindInvocation(sequence);
     if (!invocation || invocation.phase !== 'scope' || !this.isCurrentMutation(invocation))
       return this.invalidateMutation(sequence);
-    this.openRewindConfirmation(sequence, invocation, scope);
+    this.openRewindConfirmation(sequence, invocation, scope, pinDefault);
   }
 
   private openRewindConfirmation(
     sequence: number,
     invocation: TuiSessionMutationRewindInvocation,
     scope: TuiRewindScope,
+    pinDefault = false,
   ): void {
-    if (scope === 'conversation_and_files' && !invocation.preview) {
+    if (scope !== 'conversation' && !invocation.preview) {
       return this.invalidateMutation(sequence);
     }
     this.closeMutationScreen();
@@ -898,6 +919,7 @@ export class TuiSessionMutationFlow {
     this.invocations.set(sequence, {
       ...invocation,
       scope,
+      ...(pinDefault ? { pinDefaultScope: true } : {}),
       confirmation,
       screenHandle: handle,
       phase: 'confirming',
@@ -930,6 +952,7 @@ export class TuiSessionMutationFlow {
         userMessageId: invocation.selectedSummary.userMessageId,
         clientRequestId: invocation.operationId,
         ...(scope === 'conversation_and_files' ? { rewindTurnDiff: true } : {}),
+        ...(scope === 'files' ? { rewindTurnDiff: true, keepConversation: true } : {}),
       });
     } catch (error) {
       const current = this.getRewindInvocation(sequence);
@@ -953,6 +976,16 @@ export class TuiSessionMutationFlow {
     }
 
     const outcome = classifyRewindOutcome(scope, result, invocation.preview);
+    if (invocation.pinDefaultScope && this.options.rewindDefaultScope) {
+      try {
+        await this.options.rewindDefaultScope.write(scope);
+      } catch {
+        this.options.append(
+          sessionMutationText('sessionMutation.error.saveScopeDefault'),
+          'warning',
+        );
+      }
+    }
     try {
       await this.options.reloadSessionProjection(invocation.sourceSessionId);
     } catch {
@@ -985,10 +1018,14 @@ export class TuiSessionMutationFlow {
       this.options.setHint(
         scope === 'conversation'
           ? sessionMutationTemplate('sessionMutation.outcome.conversationSuccess', { turns })
-          : sessionMutationTemplate('sessionMutation.outcome.filesSuccess', {
-              turns,
-              files: summarizeFileChangeCount(counts.ready),
-            }),
+          : scope === 'files'
+            ? sessionMutationTemplate('sessionMutation.outcome.filesOnlySuccess', {
+                files: summarizeFileChangeCount(counts.ready),
+              })
+            : sessionMutationTemplate('sessionMutation.outcome.filesSuccess', {
+                turns,
+                files: summarizeFileChangeCount(counts.ready),
+              }),
       );
       this.options.onChanged();
     }
@@ -1655,9 +1692,11 @@ class TuiSessionMutationRewindConfirmation implements TuiFeatureScreen, Componen
       Math.max(16, safeWidth - 10),
     );
     const warning =
-      this.options.scope === 'conversation_and_files'
-        ? sessionMutationText('sessionMutation.confirm.rewind.filesWarning')
-        : sessionMutationText('sessionMutation.confirm.rewind.conversationWarning');
+      this.options.scope === 'files'
+        ? sessionMutationText('sessionMutation.confirm.rewind.filesOnlyWarning')
+        : this.options.scope === 'conversation_and_files'
+          ? sessionMutationText('sessionMutation.confirm.rewind.filesWarning')
+          : sessionMutationText('sessionMutation.confirm.rewind.conversationWarning');
     const content = [
       chalk.bold.hex(colors.signal)(sessionMutationText('sessionMutation.confirm.rewind.title')),
       chalk.hex(colors.muted)(sanitizeTerminalText(warning)),
@@ -1669,7 +1708,7 @@ class TuiSessionMutationRewindConfirmation implements TuiFeatureScreen, Componen
           ? sessionMutationText('sessionMutation.confirm.filesUnchanged')
           : sessionMutationTemplate('sessionMutation.confirm.fileCounts', { ready, skipped })
       }`,
-      ...(ready === 0 && this.options.scope === 'conversation_and_files'
+      ...(ready === 0 && this.options.scope !== 'conversation'
         ? [chalk.hex(colors.warning)('No file changes can be safely rewound at this point.')]
         : []),
       ...(this.error ? [chalk.hex(colors.warning)(sanitizeTerminalText(this.error))] : []),
@@ -1716,6 +1755,9 @@ function rewindScopeLabel(scope: TuiRewindScope): string {
   if (scope === 'conversation') {
     return sessionMutationText('sessionMutation.scope.conversation.label');
   }
+  if (scope === 'files') {
+    return sessionMutationText('sessionMutation.scope.files.label');
+  }
   return sessionMutationText('sessionMutation.scope.both.label');
 }
 
@@ -1748,6 +1790,28 @@ function classifyRewindOutcome(
     };
   }
   const counts = rewindPreviewCounts(preview);
+  if (scope === 'files' && outcome.status === 'partial') {
+    const error = outcome.errorCode
+      ? sessionMutationTemplate('sessionMutation.outcome.errorSuffix', {
+          code: safeRewindErrorCode(outcome.errorCode),
+        })
+      : '';
+    return {
+      message: sessionMutationTemplate('sessionMutation.outcome.filesPartial', { error }),
+      kind: 'warning',
+    };
+  }
+  if (scope === 'files' && outcome.status === 'failed-after-rewind') {
+    const error = outcome.errorCode
+      ? sessionMutationTemplate('sessionMutation.outcome.errorSuffix', {
+          code: safeRewindErrorCode(outcome.errorCode),
+        })
+      : '';
+    return {
+      message: sessionMutationTemplate('sessionMutation.outcome.filesFailed', { error }),
+      kind: 'warning',
+    };
+  }
   if (outcome.status === 'partial') {
     const error = outcome.errorCode
       ? sessionMutationTemplate('sessionMutation.outcome.errorSuffix', {

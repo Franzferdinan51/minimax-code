@@ -37,8 +37,8 @@ import type {
 export type { TuiMessage, TuiMessagePart, TuiStreamEvent, TuiToolCall } from './stream-events.js';
 export type { TuiRuntimeEvent } from '../types/runtime-events.js';
 
-/** TUI presentation choice for the two rewind modes exposed by DesktopService. */
-export type TuiRewindScope = 'conversation' | 'conversation_and_files';
+/** TUI presentation choice for the rewind modes exposed by DesktopService. */
+export type TuiRewindScope = 'conversation' | 'conversation_and_files' | 'files';
 
 export interface TuiSessionInputSummary {
   userMessageId: string;
@@ -82,6 +82,8 @@ export interface TuiRewindInput {
   userMessageId: string;
   clientRequestId: string;
   rewindTurnDiff?: boolean;
+  /** Files-only scope: revert the turn diffs and keep the conversation. */
+  keepConversation?: boolean;
 }
 
 export interface TuiEditMessageAttachment {
