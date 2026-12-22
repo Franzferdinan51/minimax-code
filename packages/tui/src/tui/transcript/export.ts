@@ -297,9 +297,9 @@ export function formatTuiSessionHtml(
         body.push('</div>');
         continue;
       }
-      if (message.role === 'assistant') {
+      if (message.role === 'assistant' && content) {
         body.push('<div class="message assistant"><h3>Assistant</h3>');
-        if (content) body.push(renderMarkdownToHtml(content));
+        body.push(renderMarkdownToHtml(content));
         body.push('</div>');
       }
       const activity = formatSessionActivity(message);

@@ -47,6 +47,25 @@ describe("formatTuiSessionHtml", () => {
     expect(html).not.toContain("@import");
   });
 
+  it("emits no empty Assistant block for tool-carrier messages", () => {
+    const html = formatTuiSessionHtml(
+      [
+        { id: "u1", turnId: "t1", role: "user", content: "go" },
+        {
+          id: "a1",
+          turnId: "t1",
+          role: "assistant",
+          toolCalls: [{ name: "bash", status: "succeeded" }],
+        },
+        { id: "a2", turnId: "t1", role: "assistant", content: "done" },
+      ],
+      METADATA,
+    );
+    expect(html.match(/message assistant/g)).toHaveLength(1);
+    expect(html).toContain("<li><code>bash</code> succeeded</li>");
+    expect(html).toContain("<p>done</p>");
+  });
+
   it("demotes raw HTML in message content to visible text", () => {
     const html = formatTuiSessionHtml(
       [
